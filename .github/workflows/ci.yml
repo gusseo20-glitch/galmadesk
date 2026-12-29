@@ -40,7 +40,7 @@ jobs:
       # e2e: every test starts its own Xvfb + openbox (a window manager is required for focus,
       # fullscreen and always-on-top) and drives real input with xdotool
       - name: install X tools for e2e
-        run: sudo apt-get update && sudo apt-get install -y xvfb openbox xdotool x11-utils x11-xserver-utils imagemagick
+        run: sudo apt-get update && sudo apt-get install -y xvfb openbox xdotool x11-utils x11-apps x11-xserver-utils imagemagick
       - name: install the browser the e2e observer window uses
         run: npx playwright install chromium
       - name: e2e
