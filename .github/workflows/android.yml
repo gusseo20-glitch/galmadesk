@@ -60,7 +60,7 @@ jobs:
         run: npx vitest run mobile
 
       - name: web bundle into the app's assets
-        run: npx vite build --config mobile/vite.config.ts --outDir mobile/android/app/src/main/assets/www
+        run: npx vite build --config mobile/vite.config.ts --outDir "$PWD/mobile/android/app/src/main/assets/www"
 
       # The runner image ships JDK 17, the Android SDK (ANDROID_HOME) and some Gradle. The Gradle
       # version is pinned by generating a wrapper in an empty folder (no binary is kept in the repository).

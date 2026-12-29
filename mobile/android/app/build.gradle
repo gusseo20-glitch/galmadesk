@@ -36,11 +36,11 @@ android {
 }
 
 // The web bundle is built first, into src/main/assets/www (see docs/ANDROID.es.md):
-//   npx vite build --config mobile/vite.config.ts --outDir mobile/android/app/src/main/assets/www
+//   npx vite build --config mobile/vite.config.ts --outDir "$PWD/mobile/android/app/src/main/assets/www"
 tasks.register('checkWebBundle') {
     doLast {
         if (!file('src/main/assets/www/index.html').exists()) {
-            throw new GradleException('The web bundle is missing. Run from the repository root:\n  npx vite build --config mobile/vite.config.ts --outDir mobile/android/app/src/main/assets/www')
+            throw new GradleException('The web bundle is missing. Run from the repository root:\n  npx vite build --config mobile/vite.config.ts --outDir "$PWD/mobile/android/app/src/main/assets/www"')
         }
     }
 }

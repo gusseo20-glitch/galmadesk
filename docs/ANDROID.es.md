@@ -181,7 +181,7 @@ posterior. Desde la raíz del repositorio:
 
 ```sh
 npm ci
-npx vite build --config mobile/vite.config.ts --outDir mobile/android/app/src/main/assets/www
+npx vite build --config mobile/vite.config.ts --outDir "$PWD/mobile/android/app/src/main/assets/www"
 gradle -p mobile/android assembleDebug
 ```
 
