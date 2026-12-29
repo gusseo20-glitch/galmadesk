@@ -61,7 +61,7 @@ test('quality presets, codec preference, statistics and a resolution change keep
     const replace = RTCRtpSender.prototype.replaceTrack;
     RTCRtpSender.prototype.replaceTrack = function (track) { counts.replaceTrack++; return replace.call(this, track); };
     const offer = RTCPeerConnection.prototype.createOffer;
-    RTCPeerConnection.prototype.createOffer = function (...args: unknown[]) { counts.createOffer++; return (offer as (...a: unknown[]) => Promise<RTCSessionDescriptionInit>).apply(this, args); } as typeof offer;
+    RTCPeerConnection.prototype.createOffer = function (this: RTCPeerConnection, ...args: unknown[]) { counts.createOffer++; return (offer as (...a: unknown[]) => Promise<RTCSessionDescriptionInit>).apply(this, args); } as typeof offer;
   });
   const xrandr = (...args: string[]) => execFileSync('xrandr', args, { env: { ...process.env, DISPLAY: displayA.display } });
   xrandr('--newmode', 'small', '0', '1280', '0', '0', '0', '800', '0', '0', '0');

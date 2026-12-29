@@ -4,12 +4,12 @@
 // only side that offers). When the viewer comes back it answers that offer and the same session
 // continues: same security code, video and control channel working again.
 import { test, expect } from './fixtures.ts';
-import { expectSessionAlive, startSessionPair, windowsOfRole } from './helpers/index.ts';
+import { expectSessionAlive, startObservedSession, windowsOfRole, xdotool } from './helpers/index.ts';
 
 test('reconnection: the host restarts ICE after a loss and the same session recovers', async ({ stage }, testInfo) => {
   test.setTimeout(180_000);
-  const pair = await startSessionPair(stage, testInfo);
-  const { a, b, viewerPage, indicator, code } = pair;
+  const { pair, sink, field, clickOnB } = await startObservedSession(stage, testInfo);
+  const { a, b, viewerPage, indicator, code, displayA, displayB } = pair;
   const root = viewerPage.getByTestId('viewer-root');
   const status = indicator.locator('.w-head [role="status"]');
   await expect(status).toHaveText('Sesión activa');
@@ -20,7 +20,7 @@ test('reconnection: the host restarts ICE after a loss and the same session reco
     const counts = { offers: 0, restarts: 0 };
     (window as unknown as { __counts: typeof counts }).__counts = counts;
     const offer = RTCPeerConnection.prototype.createOffer;
-    RTCPeerConnection.prototype.createOffer = function (...args: unknown[]) {
+    RTCPeerConnection.prototype.createOffer = function (this: RTCPeerConnection, ...args: unknown[]) {
       counts.offers++;
       if ((args[0] as RTCOfferOptions | undefined)?.iceRestart) counts.restarts++;
       return (offer as (...a: unknown[]) => Promise<RTCSessionDescriptionInit>).apply(this, args);
@@ -35,6 +35,14 @@ test('reconnection: the host restarts ICE after a loss and the same session reco
   });
   expect(viewerRendererPid).toBeGreaterThan(0);
 
+  // B is holding a key down on A when it happens
+  await clickOnB(field);
+  await expect.poll(() => sink.page.evaluate(() => document.activeElement?.id)).toBe('field');
+  await expect.poll(() => viewerPage.evaluate(() => document.hasFocus())).toBe(true);
+  await sink.clear();
+  await xdotool(displayB.display, 'keydown', 'shift');
+  await expect.poll(async () => (await sink.events('keydown')).map((e) => e.code), { timeout: 10_000 }).toEqual(['ShiftLeft']);
+
   // the viewer's end of the connection stops answering
   process.kill(viewerRendererPid, 'SIGSTOP');
   let resumed = false;
@@ -48,6 +56,8 @@ test('reconnection: the host restarts ICE after a loss and the same session reco
     await expect(status, pair.dump()).toHaveText('Reconectando…', { timeout: 25_000 });
     await expect.poll(async () => (await counts()).restarts, { timeout: 15_000 }).toBeGreaterThanOrEqual(1);
     expect(await counts()).toEqual({ offers: 1, restarts: 1 });
+    // whatever the session held on A was released when the loss was noticed (heartbeat or ICE)
+    await expect.poll(async () => (await sink.events('keyup')).map((e) => e.code), { timeout: 10_000, message: pair.dump() }).toEqual(['ShiftLeft']);
     // the session is still there, waiting (indicator on screen, host engine alive)
     expect(windowsOfRole(a, 'indicator')).toHaveLength(1);
   } finally {
@@ -59,7 +69,11 @@ test('reconnection: the host restarts ICE after a loss and the same session reco
   await expect(root).toHaveAttribute('data-phase', 'connected', { timeout: 30_000 });
   await expect(root).toHaveAttribute('data-connection', 'open', { timeout: 30_000 });
   expect(await counts()).toEqual({ offers: 1, restarts: 1 });
-  expect((await viewerPage.getByTestId('viewer-sas-bar').count()) === 0 || true).toBe(true);
+  await xdotool(displayB.display, 'keyup', 'shift');
+  // nothing is stuck on A: a key pressed locally arrives without modifiers
+  await sink.clear();
+  await xdotool(displayA.display, 'key', 'x');
+  await expect.poll(async () => (await sink.events('keydown')).map((e) => [e.code, e.shift])).toEqual([['KeyX', false]]);
 
   // video flows again ...
   const before = await frames();

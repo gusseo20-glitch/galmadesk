@@ -7,9 +7,11 @@ import { createHash } from 'node:crypto';
 import { createReadStream, mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import type { Stage } from '../fixtures.ts';
-import type { AppInstance } from './app.ts';
+import { elementScreenRect, type AppInstance } from './app.ts';
+import { calibrateContentOrigin, type Sink } from './sink.ts';
+import { xdotool } from './x11.ts';
 import { startSignalingServer, type TestSignalingServer } from './spine-server.ts';
-import { waitForNoWindow, waitForWindow } from './spine-session.ts';
+import { remotePointOnViewerScreen, waitForNoWindow, waitForWindow } from './spine-session.ts';
 import type { XvfbHandle } from './xvfb.ts';
 
 export interface SessionPairOptions {
@@ -129,4 +131,32 @@ export async function expectSessionAlive(pair: SessionPair): Promise<void> {
   expect(pair.b.proc.exitCode).toBeNull();
   const errors = [...pair.a.logs, ...pair.b.logs].filter((line) => /renderer-error|renderer-crash|fatal/.test(line));
   expect(errors).toEqual([]);
+}
+
+export interface ObservedSession {
+  pair: SessionPair;
+  /** An independent browser window on A's display that records the input events it receives. */
+  sink: Sink;
+  /** Where the observer's button and text field are on B's screen (inside the remote picture). */
+  button: { x: number; y: number };
+  field: { x: number; y: number };
+  /** A real pointer click on B's display. */
+  clickOnB(point: { x: number; y: number }): Promise<void>;
+}
+
+const OBSERVER_WINDOW = { x: 30, y: 30, width: 820, height: 560 };
+
+/** A live session plus the observer window on A (the host screen is 1280x800 unless said otherwise). */
+export async function startObservedSession(stage: Stage, testInfo: TestInfo, options: SessionPairOptions = {}): Promise<ObservedSession> {
+  const hostScreen = options.hostScreen ?? { width: 1280, height: 800 };
+  const pair = await startSessionPair(stage, testInfo, { ...options, hostScreen });
+  const sink = await stage.sink({ display: pair.displayA.display, ...OBSERVER_WINDOW });
+  const origin = await calibrateContentOrigin(sink.page, (x, y) => xdotool(pair.displayA.display, 'mousemove', x, y), { x: OBSERVER_WINDOW.x + 400, y: OBSERVER_WINDOW.y + 300 });
+  const videoRect = await elementScreenRect(pair.b, pair.viewerPage, '[data-testid="viewer-video"]');
+  const toViewer = (clientX: number, clientY: number) => remotePointOnViewerScreen({ x: origin.x + clientX, y: origin.y + clientY }, hostScreen, videoRect);
+  const clickOnB = async (point: { x: number; y: number }): Promise<void> => {
+    await xdotool(pair.displayB.display, 'mousemove', point.x, point.y);
+    await xdotool(pair.displayB.display, 'click', 1);
+  };
+  return { pair, sink, button: toViewer(100, 100), field: toViewer(190, 45), clickOnB };
 }

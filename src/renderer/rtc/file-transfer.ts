@@ -483,6 +483,8 @@ export function createTransferEngine(options: TransferEngineOptions): TransferEn
       if (!(data instanceof ArrayBuffer) || data.byteLength === 0 || data.byteLength > FILE_CHUNK_BYTES) return finish(transfer, 'failed', 'io-error', true)
       transfer.arrived += data.byteLength
       if (transfer.arrived > transfer.size) return finish(transfer, 'failed', 'size-mismatch', true)
+      // A sender that respects the acknowledgement window never gets this far ahead of the disk.
+      if (transfer.arrived - transfer.received > FILE_ACK_WINDOW_BYTES + FILE_ACK_INTERVAL_BYTES) return finish(transfer, 'failed', 'io-error', true)
       transfer.pending.push(new Uint8Array(data))
       void drain(transfer).catch(() => finish(transfer, 'failed', 'io-error', true))
     }

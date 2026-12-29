@@ -518,6 +518,26 @@ describe('file transfer: channels and ids (S1)', () => {
   })
 })
 
+describe('file transfer: a sender that ignores flow control', () => {
+  it('is cut off instead of filling the memory of the receiver', async () => {
+    const sent: ControlMessage[] = []
+    const main = fakeMain()
+    main.state.writeDelayMs = 50
+    const host = createTransferEngine({ role: 'host', bridge: main.bridge, allowed: () => true, sendControl: (message) => (sent.push(message), true), openChannel: () => null })
+    host.onControl({ t: 'file-offer', id: 1, name: 'a', size: 64 * 1024 * 1024 })
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    const [mine, theirs] = channelPair('f:1', { maxBuffered: 0 })
+    mine.readyState = theirs.readyState = 'open'
+    expect(host.onChannel(theirs as unknown as RTCDataChannel)).toBe(true)
+    const chunk = new Uint8Array(FILE_CHUNK_BYTES)
+    for (let i = 0; i < 400 && mine.readyState === 'open'; i++) mine.send(chunk) // 25 MiB at once, no waiting for acks
+    await new Promise((resolve) => setTimeout(resolve, 150))
+    expect(host.views()[0]).toMatchObject({ status: 'failed', error: 'io-error' })
+    expect(sent.at(-1)).toEqual({ t: 'file-cancel', id: 1 })
+    expect(main.aborted).toEqual([1])
+  })
+})
+
 describe('fsErrorToTransferError', () => {
   it('maps every code', () => {
     expect((['not-permitted', 'not-found', 'not-a-directory', 'not-a-file', 'access-denied', 'too-large', 'busy', 'io-error'] as const).map(fsErrorToTransferError)).toEqual([

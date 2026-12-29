@@ -1,40 +1,14 @@
 // Input over a live session, observed from an independent browser window on the host's display:
 // the host user revoking "control" stops remote input at once (and releases what was held), and the
 // text keyboard mode carries characters end to end.
-import type { TestInfo } from '@playwright/test';
-import { test, expect, type Stage } from './fixtures.ts';
-import {
-  calibrateContentOrigin,
-  elementScreenRect,
-  expectSessionAlive,
-  remotePointOnViewerScreen,
-  startSessionPair,
-  xdotool,
-  type SessionPairOptions,
-} from './helpers/index.ts';
+import { test, expect } from './fixtures.ts';
+import { expectSessionAlive, startObservedSession, xdotool } from './helpers/index.ts';
 
-const HOST_SCREEN = { width: 1280, height: 800 };
-const SINK = { x: 30, y: 30, width: 820, height: 560 };
-const video = '[data-testid="viewer-video"]';
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
-/** A live session plus the observer window on A, and the places of its button and text field on B's screen. */
-async function sessionWithObserver(stage: Stage, testInfo: TestInfo, options: SessionPairOptions = {}) {
-  const pair = await startSessionPair(stage, testInfo, { hostScreen: HOST_SCREEN, ...options });
-  const sink = await stage.sink({ display: pair.displayA.display, ...SINK });
-  const origin = await calibrateContentOrigin(sink.page, (x, y) => xdotool(pair.displayA.display, 'mousemove', x, y), { x: SINK.x + 400, y: SINK.y + 300 });
-  const videoRect = await elementScreenRect(pair.b, pair.viewerPage, video);
-  const toViewer = (clientX: number, clientY: number) => remotePointOnViewerScreen({ x: origin.x + clientX, y: origin.y + clientY }, HOST_SCREEN, videoRect);
-  const clickOnB = async (point: { x: number; y: number }) => {
-    await xdotool(pair.displayB.display, 'mousemove', point.x, point.y);
-    await xdotool(pair.displayB.display, 'click', 1);
-  };
-  return { pair, sink, button: toViewer(100, 100), field: toViewer(190, 45), clickOnB };
-}
 
 test('control revoked by the host stops remote input immediately and releases held keys', async ({ stage }, testInfo) => {
   test.setTimeout(180_000);
-  const { pair, sink, button, field, clickOnB } = await sessionWithObserver(stage, testInfo);
+  const { pair, sink, button, field, clickOnB } = await startObservedSession(stage, testInfo);
   const { viewerPage, indicator, displayA, displayB } = pair;
   const root = viewerPage.getByTestId('viewer-root');
   const controlToggle = indicator.locator('[data-perm="control"]');
@@ -49,6 +23,16 @@ test('control revoked by the host stops remote input immediately and releases he
   await sink.clear();
   await xdotool(displayB.display, 'key', 'a');
   await expect.poll(async () => (await sink.events('keyup')).map((e) => e.code), { timeout: 10_000 }).toEqual(['KeyA']);
+
+  // "Enviar combinación" > Ctrl+Alt+Supr travels as an action and is injected by the host
+  await sink.clear();
+  await viewerPage.getByTestId('viewer-tb-keyboard').click();
+  await viewerPage.getByRole('menuitem').first().click();
+  await expect.poll(async () => (await sink.events('keydown')).map((e) => e.code).sort(), { timeout: 10_000, message: pair.dump() }).toEqual(['AltLeft', 'ControlLeft', 'Delete']);
+  await expect.poll(async () => (await sink.events('keyup')).length, { timeout: 10_000 }).toBe(3);
+  // back to the text field of the observer
+  await clickOnB(field);
+  await expect.poll(() => viewerPage.evaluate(() => document.hasFocus())).toBe(true);
 
   // B holds Shift down ...
   await sink.clear();
@@ -92,7 +76,7 @@ test('control revoked by the host stops remote input immediately and releases he
 
 test('text keyboard mode: characters typed on the viewer arrive as text on the host', async ({ stage }, testInfo) => {
   test.setTimeout(180_000);
-  const { pair, sink, field, clickOnB } = await sessionWithObserver(stage, testInfo, { viewerConfig: { viewer: { keyboardMode: 'text' } } });
+  const { pair, sink, field, clickOnB } = await startObservedSession(stage, testInfo, { viewerConfig: { viewer: { keyboardMode: 'text' } } });
   const { viewerPage, displayB } = pair;
   const root = viewerPage.getByTestId('viewer-root');
   await expect(root).toHaveAttribute('data-keyboard', 'text');
