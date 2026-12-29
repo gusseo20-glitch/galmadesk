@@ -103,7 +103,15 @@ nodeIntegration: false, webSecurity: true, spellcheck: false }`. Content sizes a
 | `host` | `host.html` | — | `show: false`, `webPreferences.backgroundThrottling: false` | host session enters `negotiating` | teardown (6.4) |
 
 At most one window exists per (role, session). A window learns its role from `app:getInfo` and
-everything else from its `<role>:getInit`.
+everything else from its `<role>:getInit`. A delayed close that is pending for a (role, session)
+pair is cancelled when the window is opened again for the same pair.
+
+**The indicator cannot be put away.** While a host session is `negotiating`, `connected` or
+`reconnecting`, the window manager re-asserts the indicator on its `hide`, `minimize` and `move`
+events and every `INDICATOR_REASSERT_MS` (2 s): `showInactive()`, bounds inside a display work
+area, `setAlwaysOnTop(true)`. If the indicator window goes away during a live session (a crashed or
+killed renderer included) it is reopened once; if it disappears again or cannot be shown, the
+session ends with `internal-error`. Nobody is watched without the indicator on screen.
 
 **Loading.** Production pages are `app://galmadesk/<entry>` served by `src/main/app-protocol.ts`
 with the Content-Security-Policy as a response header (`default-src 'none'; script-src 'self';
@@ -332,10 +340,10 @@ From then on the viewer window is driven by `viewer:state` (complete `ViewerStat
 | Trigger | Effect |
 |---|---|
 | `connect-ack` verified | `trust = ctx.peers.checkPin(…)`; on `key-changed`: send `end{cancelled}`, state `ended` with outcome `identity-changed`. `want` = `password` but not offered: `end{cancelled}`, outcome `failed/unattended-disabled`. Else `connect-open` |
-| `connect-auth` verified | `awaiting-auth` with `sas`, `offers`, `hostDialog`, `expiresAt`. A saved password is submitted automatically once (`PasswordPrompt.usedSaved`) |
-| `viewer:submitPassword` | `authorizing`; SRP exchange; `auth-failed` → back to `awaiting-auth` with prompt `wrong` or `locked` (a saved password that failed is deleted) |
-| `accept` | `negotiating` with `mode`, `granted`; the window creates its connection (8) |
-| `rtc:verify` ok | `connected`; `ctx.peers.setPin` (first contact) and `touch('outgoing')`; a password to remember is saved now |
+| `connect-auth` verified | `awaiting-auth` with `sas`, `offers`, `hostDialog`, `expiresAt`. A saved password is submitted automatically once (`PasswordPrompt.usedSaved`), only when the host key is the pinned one |
+| `viewer:submitPassword` | Ignored unless `awaiting-auth` with the password offered and no delay pending. `authorizing`; SRP exchange (`clientProof` runs asynchronously; its result is dropped if the attempt changed meanwhile); `auth-failed` → back to `awaiting-auth` with prompt `wrong` or `locked` (`retryAt`); a saved password that failed is deleted |
+| `accept` | Checked against what this attempt did (PROTOCOL.md 2.4, "What the viewer accepts"): `interactive` only if the host announced its dialog and, for a key that is not pinned, no `auth-start` was sent; `password` only with a verified `M2`. Otherwise `end{security-error}`. Then `negotiating` with `mode`, `granted`; the window creates its connection (8) |
+| `rtc:verify` ok | `connected`; `ctx.peers.setPin` (first contact) and `touch('outgoing')`; a password to remember is saved now, and only if the session was authorised by the password |
 | `rtc:status` | `reconnecting` (deadline 30 s) / back to `connected` / `peer-bye` → `ended` by remote / `failed` → `ended` by local, `end{reason}` sent |
 | `viewer:permissions` | `granted` updated |
 | `reject`, `end`, timeouts, relay errors, signaling loss before `connected` | `ended` with the matching `SessionOutcome` (`LocalFailure` in `src/shared/ipc.ts`) |
@@ -343,17 +351,23 @@ From then on the viewer window is driven by `viewer:state` (complete `ViewerStat
 | `viewer:retry { want, trustNewKey }` | Only in `ended`. Same checks as `connect:start`. `trustNewKey` (only after `identity-changed`): `ctx.peers.setPin` with the key presented in that attempt, which also drops the saved password. `attempt + 1`, new `sid`, state `requesting` |
 
 **Incoming (host).** A `connect-request` passes the admission checks of PROTOCOL.md 2.3 (the device
-"cannot host" when `ctx.capability.get().hosting !== 'ok'` or `screenCapture === 'denied'`). Then:
+"cannot host" when `ctx.capability.get().hosting !== 'ok'` or `screenCapture === 'denied'`),
+including the replay memory for `sid`s and the rules for pending handshakes: a handshake that nobody
+authorised and that has no dialog holds no slot, is not in `ctx.sessions.list()` and causes no
+`sessions:changed`; when a session becomes authorised every other pending handshake is rejected with
+`busy` and a dialog open for another viewer is closed. Then:
 
 | Trigger | Effect |
 |---|---|
-| `connect-open` verified | `connect-auth` sent; phase `awaiting-decision`; with a dialog: `ctx.windows.openAccept(sessionId)` |
-| `accept:getInit` | `IncomingRequest`: signed viewer id, `trust`, `sas`, pre-selected permissions (remembered ones, else `security.defaultPermissions`; all off for `key-changed`; `control` off when `!ctx.capability.controlAvailable()`), `armedAt` = now + `ACCEPT_ARM_DELAY_MS` |
+| `connect-open` verified | `connect-auth` sent; phase `awaiting-decision`; with a dialog: `ctx.windows.openAccept(sessionId)`. Without one (password only): nothing is shown, the request waits `PASSWORD_ONLY_TIMEOUT_SEC` for the proof, then `reject{timeout}` without a notification |
+| `accept:getInit` | `IncomingRequest`: signed viewer id, `trust`, `sas`, pre-selected permissions (remembered ones, else `security.defaultPermissions`; all off for `key-changed`; `control` off when `!ctx.capability.controlAvailable()`), `armedAt` = now + `ACCEPT_ARM_DELAY_MS`, refreshed every time the dialog is (re)shown |
 | `accept:respond { accept: true }` | Before `armedAt` → `too-early`; session no longer pending → `gone`. Else `accept{interactive, permissions}`, phase `negotiating`; `remember` stores the permissions for known devices |
 | `accept:respond { accept: false }`, accept window closed | `reject{declined}`; cool-down of 60 s for that key |
 | decision timeout | `reject{timeout}`; `AcceptState` `expired`; notification `request-missed` |
 | `end{cancelled}` from the viewer | `AcceptState` `cancelled` (window lingers 2.5 s); notification `request-missed` |
-| password exchange succeeds | `accept{password, security.unattendedPermissions, M2}`; `AcceptState` `authorized` if a dialog was open; phase `negotiating` |
+| `auth-start` | Ignored once authorised. `AttemptLimiter.check(viewerPub)`: the per-key delay always applies; `global-throttle` is waived for a key pinned for that viewer id. Refused → `auth-failed{0, retryAfterSec}`; else `serverChallenge` bound to the transcript hash → `auth-challenge` |
+| `auth-proof` | `serverVerify`. Wrong: `recordFailure`, `auth-failed{attemptsLeft, retryAfterSec}`, the request keeps waiting. Right: `recordSuccess`; slot taken meanwhile → `reject{busy}`; else `accept{password, security.unattendedPermissions, M2}`; `AcceptState` `authorized` if a dialog was open; phase `negotiating` |
+| `security.unattended` changes | The limiter is reset |
 | phase `negotiating` | `ctx.windows.openHost(sessionId)` and `ctx.windows.openIndicator(sessionId)`; the engine calls `host:getInit`, `rtc:begin`, captures, offers |
 | `rtc:verify` ok | `connected`; `ctx.peers.setPin` (first contact, or replacement after an accepted key change) and `touch('incoming')`; event `connected`; notification `session-started` or `unattended-login` |
 | `sessions:setPermissions` | 7.5 |
@@ -387,20 +401,32 @@ declared over. `ctx.sessions.endAll('quit')` does the same for every session and
 ### 6.5 Application lifecycle (M2)
 
 - **Single instance** per user-data directory; a second start shows the main window.
-- **Tray.** Idle / active icon (`resources/tray`), menu per `docs/research/F-brand-ux.md` §7.4: open,
-  own id, pause incoming connections (`ctx.sessions.setIncomingPaused`), one "disconnect" entry per
-  live session (`ctx.sessions.end`), settings, quit.
-- **Closing the main window** hides it when `general.onClose` is `tray` and a tray exists (first time:
-  notification `minimized`); otherwise it starts the quit sequence. The last window is never hidden
-  when no tray is available.
+- **Tray** (`src/main/tray`). Idle / active icon (`resources/tray`), menu per
+  `docs/research/F-brand-ux.md` §7.4: open, own id, pause incoming connections
+  (`ctx.sessions.setIncomingPaused`), one "disconnect" entry per live session (`ctx.sessions.end`),
+  settings, quit. The menu is a pure function of the state (`trayModel`). A tray "exists" on Windows
+  and macOS always; on Linux when a session bus is present (`trayHostAvailable()` in `env.ts`), which
+  cannot tell whether the desktop actually shows status icons: a second start of the app always
+  shows the main window again.
+- **Closing the main window** hides it when `general.onClose` is `tray` and a tray exists (first time
+  in a run: notification `minimized`); otherwise it starts the quit sequence (`mainCloseAction` in
+  `src/main/lifecycle.ts`). The last window is never hidden when no tray is available; `--hidden`
+  is ignored in that case too.
 - **Quit** while a session is negotiating, connected or reconnecting asks for confirmation
   (`quit.*` strings). Sequence: `await ctx.sessions.endAll('quit')` → `await ctx.signaling.stop()` →
   `await ctx.localServer.stop()` → `ctx.input.dispose()` → exit.
 - **Autostart**: `general.autostart` → login item (`--hidden`) on Windows and macOS, XDG autostart
-  entry on Linux.
-- **Notifications** (`ctx.notifier.show`): `minimized` (M2); `session-started`, `unattended-login`,
-  `session-ended` (a host session ended by the peer), `request-missed`, `chat-message` (indicator not
-  in the `chat` layout) (M3); `file-received` (M4, host role).
+  entry (`~/.config/autostart/galmadesk.desktop`) on Linux; applied at start and on every change of
+  the setting, never under E2E.
+- **Notifications** (`ctx.notifier.show`): `minimized` (M2); `session-started`, `unattended-login`
+  (a password session connected: nobody was asked, so this one is never suppressed), `session-ended`
+  (a host session ended by the peer; carries the duration), `request-missed`, `chat-message`
+  (indicator not in the `chat` layout; carries the text, which is shown but never logged) (M3);
+  `file-received` (M4, host role). Clicking a notification shows the main window. Under E2E the
+  notifier only logs the kind.
+- **Embedded server** (`ctx.localServer`): follows `network.localServer` (start, stop, port change),
+  listens on all interfaces, reports `port-in-use` instead of failing the app, and the signaling
+  client dials `ws://127.0.0.1:<port>/ws` only once the server is running.
 - Incoming connections paused is **runtime state** (not persisted): it resets at every start.
 
 ### 6.6 Files on disk
@@ -410,12 +436,33 @@ Everything under `app.getPath('userData')` (override: `GALMADESK_USER_DATA`), wr
 
 | File | Owner | Content |
 |---|---|---|
-| `config.json` | M2 | `AppConfigSchema`. A file that does not parse is renamed `config.invalid-<timestamp>.json`; `loadConfig` salvages valid keys and fails closed for the unattended verifier |
+| `config.json` | M2 | `AppConfigSchema`. A file that does not parse is renamed `config.invalid-<timestamp>.json`; `loadConfig` salvages valid keys and fails closed for the unattended verifier. Read once at start, never re-read while running |
+| `config.seal` | M2 | HMAC-SHA-256 over the canonical JSON of the `security` section, rewritten with every change (see "Sealed security data" below) |
+| `seal-key.json` | M2 | The sealing key, kept by `SecretStore` |
 | `identity.json` | M2 | The Ed25519 private key sealed by `SecretStore` (OS keyring through async `safeStorage`, 0600 plain fallback) |
-| `peers.json` | M2 | Per server name: own id, peer records, pins, remembered permissions, sealed passwords. At most `RECENTS_MAX` unpinned, non-favourite records |
+| `peers.json` | M2 | Per server name: own id, peer records, pins, remembered permissions, which devices have a saved password; plus the seal over pins, remembered permissions and those marks. At most `RECENTS_MAX` unpinned, non-favourite records |
+| `passwords/` | M2 | Viewer side: one `SecretStore` entry per remembered unattended password, bound to the pinned key of its host (dropped when the pin is replaced or forgotten, when the device is removed, and when the host refuses it) |
 | `logs/` | M2 | Rotating JSON-lines log |
 | `local-server/` | M2 → M1 | Registry of the embedded signaling server (`dataDir`) |
 | `<Downloads>/GalmaDesk/` | M4 | Received files (`*.part` while incoming) |
+
+**Sealed security data** (`src/main/services/seal`). What decides who may connect lives in plain
+JSON, so it carries a MAC keyed from `SecretStore`, checked once at start:
+
+- `config.json`: a missing or wrong seal while unattended access is enabled or a verifier is present
+  fails closed: unattended access off, verifier dropped, lists kept, a warning logged, and
+  `DeviceStatus.securityNotice = 'unattended-reset'` until a password is set again or the app
+  restarts. Without a verifier an unsealed file is simply sealed (first start, hand-edited lists).
+- `peers.json`: a missing or wrong seal while any pin, remembered permission or saved-password mark
+  is present drops all of them (every device counts as `new` again, saved passwords are deleted);
+  aliases, favourites and history stay. `DeviceStatus.securityNotice = 'pins-reset'` for that run.
+- The same happens when the sealing key is lost or unreadable (a copied profile, a reset keyring).
+
+This makes tampering with the files visible and harmless at the next start. It is not a defence
+against code that already runs as the same OS user (where no OS keyring protects the key it can
+read it, and it can drive the app like the user does), and a controller with the `control`
+permission has the rights of the host's OS user (7.1). What protects against those is that a session
+is always visible: the indicator and the `unattended-login` notification.
 
 ### 6.7 `system:open` targets (M2)
 
@@ -467,7 +514,12 @@ viewer page ──input channel──▶ host engine ──host:input (batch)─
   `action:lock`) is advertised in `HostInit.capabilities` only where the action really works.
 
 Consequence of the guards: accepting a request, changing permissions, changing security settings or
-setting the unattended password can only be done with local input.
+setting the unattended password can only be done with local input **through GalmaDesk's own
+windows**. The guards do not make the files on disk safe from a controller: someone with the
+`control` permission acts with the rights of the host's OS user and can, for instance, open a
+terminal. The seal of 6.6 makes such an edit of the security settings fail closed at the next start;
+it does not make it impossible. The durable protections are that the session indicator cannot be put
+away (4) and that every password login is announced (`unattended-login`).
 
 ### 7.2 Capture and displays
 
@@ -550,9 +602,12 @@ close channel
   `session:command{permissions}` → engine sends `permissions{…}` → viewer connection →
   `viewer:permissions` → `viewer:state` with the new `granted`.
 - **Chat, host side.** `chat` from the viewer → engine → `host:chat` → M3 appends to the conversation
-  (duplicates by id ignored), emits `chat:message` to the indicator. Indicator → `chat:send` → M3
-  creates the line, sends `session:command{chat, message}` → engine sends `chat`. The conversation
-  lives in M3 (`ctx.sessions.chat(sessionId)`) because the indicator can be recreated.
+  (duplicates by id ignored; the time shown is the host's own), emits `chat:message` to the indicator
+  and, when the indicator is not in the `chat` layout, the `chat-message` notification. Indicator →
+  `chat:send` (only for its own session, only while `connected` / `reconnecting`) → M3 creates the
+  line, sends `session:command{chat, message}` → engine sends `chat`. The conversation lives in M3
+  (`ctx.sessions.chat(sessionId)`, at most `CHAT_HISTORY_MAX` lines, gone with the session) because
+  the indicator can be recreated.
 - **Chat, viewer side.** Entirely inside the `ViewerConnection`; main is not involved.
 - **Ending.** Always through main (6.4). The engine and the viewer connection react to
   `session:command{end}`; when they detect the end themselves they report `rtc:status` and wait.

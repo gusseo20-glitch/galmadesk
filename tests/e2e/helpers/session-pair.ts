@@ -68,6 +68,9 @@ export async function startSessionPair(stage: Stage, testInfo: TestInfo, options
     const userDataDir = testInfo.outputPath(`profile-${label}`);
     mkdirSync(path.join(home, 'Downloads'), { recursive: true });
     mkdirSync(userDataDir, { recursive: true });
+    // Without this file Chromium takes HOME itself as the downloads folder.
+    mkdirSync(path.join(home, '.config'), { recursive: true });
+    writeFileSync(path.join(home, '.config', 'user-dirs.dirs'), 'XDG_DOWNLOAD_DIR="$HOME/Downloads"\n');
     if (config) writeFileSync(path.join(userDataDir, 'config.json'), JSON.stringify(config));
     const env = { GALMADESK_SERVER_URL: server.url, GALMADESK_LANG: 'es', HOME: home, XDG_CONFIG_HOME: path.join(home, '.config'), XDG_DOWNLOAD_DIR: path.join(home, 'Downloads') };
     return { home, userDataDir, env };

@@ -286,22 +286,44 @@ authenticates a first contact.
 ### 2.3 Admission by the host
 
 On `connect-request` the host requires `relay.from` = `viewerId`, `relay.fromPub` = `viewerPub` and
-`hostId` = its own id (otherwise the message is dropped), then applies, **in this order**, before
-anything is shown or computed:
+`hostId` = its own id (otherwise the message is dropped). A request whose `sid` equals a session that
+is live, not yet fully torn down, or was seen in the last 10 minutes (`SID_REPLAY_WINDOW_MS`; bounded
+memory of `SID_REPLAY_MAX` = 256 entries) is dropped silently: a `sid` is never reused. Then the host
+applies, **in this order**, before anything is shown or computed:
 
 | # | Check | Result |
 |---|---|---|
 | 1 | `v` ≠ 1 | `reject{version}` |
-| 2 | More than 6 requests per minute from this `viewerPub`, or more than 30 per minute in total | dropped silently |
+| 2 | More than 6 requests per minute from this `viewerPub`, or more than 30 per minute in total (requests from pinned keys neither count towards nor are dropped by the total) | dropped silently |
 | 3 | `viewerId` is on the block list | `reject{blocked}` |
 | 4 | The allow list is not empty and does not contain `viewerId` | `reject{not-allowed}` |
 | 5 | Incoming connections are paused, the device cannot host (Wayland session), or no auth mode is offered | `reject{incoming-disabled}` |
-| 6 | A host session already exists (pending or active; `MAX_HOST_SESSIONS` = 1) | `reject{busy}` |
+| 6 | The session slot or the pending handshakes do not admit it (rules below) | `reject{busy}` |
 | 7 | The request would open a dialog (`want` = `interactive` and it is offered) and this `viewerPub` was declined less than `DECLINE_COOLDOWN_MS` (60 s) ago | `reject{declined-recently}` |
 
 Otherwise it answers `connect-ack`. `authModes` contains `interactive` when
 `security.allowInteractive` is on, and `password` when `security.allowUnattended` is on **and** a
 password is set.
+
+**Check 6: the slot and pending handshakes.** A host session is *pending* while no person and no
+password has authorised it and it has no accept dialog on screen (the handshake steps before the
+dialog, or a password-only request waiting for its proof). Anyone who knows the id can start a
+pending handshake, so a pending handshake holds nothing: the slot (`MAX_HOST_SESSIONS` = 1) is held
+only by a session that is authorised (negotiating, connected, reconnecting) or whose accept dialog is
+open. Pending handshakes are not shown to the local user and are not in the session list.
+
+1. A session is authorised → `reject{busy}`.
+2. An accept dialog is open for another viewer and this request would need a dialog itself (`want`
+   is not `password`, or password access is not offered) → `reject{busy}`. A `want: 'password'`
+   request is admitted as pending.
+3. At most one pending handshake per `viewerPub`: a newer request from the same key silently
+   replaces the older one.
+4. When `MAX_PENDING_HOST_HANDSHAKES` (4) are pending: a request from a pinned key evicts the oldest
+   pending handshake of an unpinned key (which gets `reject{busy}`); otherwise `reject{busy}`.
+
+When a session becomes authorised (accept clicked, or password proof verified) every other pending
+handshake gets `reject{busy}` and an accept dialog open for another viewer is closed. A password
+proof that verifies after the slot was taken is answered `reject{busy}`.
 
 ### 2.4 Authorisation
 
@@ -313,7 +335,12 @@ with `end{timeout}`).
 (never the server's `from`), the claimed name in quotes, the pin status (known / new / key changed),
 the security code and the permission switches. Outcome: `accept{mode:'interactive', permissions}`,
 `reject{declined}` or `reject{timeout}`. Hygiene: one dialog at a time; the accept action is not
-default-focused and is honoured only `ACCEPT_ARM_DELAY_MS` (1 s) after the dialog appeared.
+default-focused and is honoured only `ACCEPT_ARM_DELAY_MS` (1 s) after the dialog appeared; the
+delay starts again whenever the dialog is shown again.
+
+A request that cannot get a dialog (`want: 'password'`, or the dialog is switched off) and to which
+the password is offered waits for the password exchange without showing anything:
+`connect-auth{dialog: false, timeoutSec: PASSWORD_ONLY_TIMEOUT_SEC}` (120 s), then `reject{timeout}`.
 
 **Password** (when `authModes` contains `password`; may start at any time while awaiting
 authorisation, also while the dialog is open). SRP-6a over the RFC 5054 3072-bit group with SHA-256
@@ -330,15 +357,34 @@ H→V accept{mode:'password', permissions, M2}   or auth-failed{attemptsLeft, re
 
 - The host counts a failure only for a wrong `M1`. `AttemptLimiter` (`ATTEMPT_LIMITS`): 3 free
   consecutive failures per viewer key, then delays of 30 s doubling up to 1 h; additionally at most
-  10 failures from all keys per 10 minutes, with an exemption for keys that authenticated
-  successfully before (a plain lockout would let anyone disable unattended access).
+  10 failures from all keys per 10 minutes. The per-key delay is tested first and always applies.
+  The global limit does not apply to a viewer key that is pinned for its device id
+  (`checkPin(server, viewerId, viewerPub)` = known): a plain lockout would let anyone disable
+  unattended access for its owner. The exemption derives from the pin, so it survives restarts and
+  password changes. A success clears the failures of that key; setting or removing the password
+  clears all of them.
 - `auth-failed.attemptsLeft` = attempts possible before a delay applies; `retryAfterSec` > 0 means
   the next `auth-start` is refused until then. The session keeps awaiting authorisation.
-- A new `auth-start` discards an unfinished exchange. `auth-start` when `password` is not offered is
-  a protocol error.
-- The viewer verifies `M2` (`clientVerify`); a wrong `M2` ends the session with `end{security-error}`.
+- A new `auth-start` discards an unfinished exchange; each challenge takes one proof. `auth-start`
+  when `password` is not in the `authModes` of this handshake, and `auth-proof` without a pending
+  challenge, are protocol errors. An `A` or `B` outside the group ends the session with
+  `end{security-error}`. If the password stopped being offered since the handshake, the host answers
+  `auth-failed` (dialog open) or `reject{incoming-disabled}` (no dialog).
+- The viewer verifies `M2` (`clientVerify`); a wrong or missing `M2` ends the session with
+  `end{security-error}`.
 - Both sides keep the SRP session key `K` for the SDP MACs (2.5).
 - Permissions of a password session are the host's `security.unattendedPermissions`.
+
+**What the viewer accepts.** `accept.mode` is bound to what the viewer did in this attempt:
+
+- `accept{mode:'interactive'}` is honoured only if `connect-auth.dialog` was `true` **and**, when
+  the host key is not pinned yet (trust is not *known*), no `auth-start` was sent in this attempt.
+  Otherwise the viewer ends with `end{security-error}`: whoever relays the messages must not be able
+  to turn a password login into a session that no password and no verified person authorised. With a
+  pinned key either authorisation may win the race.
+- A session is password-authorised (SDP MAC mandatory, remembered password saved once it connects)
+  only when `mode` is `password` **and** `M2` verified. A password is never saved after an
+  interactive accept.
 
 Whichever authorisation completes first wins; later ones are ignored. If the host cannot inject
 input (missing OS permission or no injector backend, ARCHITECTURE.md 7.1), `permissions.control` is `false`

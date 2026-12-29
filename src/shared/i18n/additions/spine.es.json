@@ -12,5 +12,7 @@
   "errors.serverName": "El servidor no reconoce esa dirección. Usa el nombre exacto que te dio quien lo administra.",
   "errors.notGalmaDesk": "En esa dirección no hay un servidor de GalmaDesk.",
   "errors.waylandHost": "Esta sesión de Linux usa Wayland: este equipo puede conectarse a otros, pero todavía no puede ser controlado.",
-  "home.thisDevice.status.replaced": "Este ID se está usando en otra ventana o en otro equipo."
+  "home.thisDevice.status.replaced": "Este ID se está usando en otra ventana o en otro equipo.",
+  "home.securityNotice.unattendedReset": "Los ajustes de seguridad se modificaron fuera de GalmaDesk. Por precaución se ha desactivado el acceso con contraseña y se ha borrado la contraseña; vuelve a configurarla en Ajustes › Seguridad.",
+  "home.securityNotice.pinsReset": "La lista de equipos conocidos se modificó fuera de GalmaDesk. Por precaución se han olvidado las claves, los permisos recordados y las contraseñas guardadas; la próxima conexión con cada equipo se tratará como la primera."
 }

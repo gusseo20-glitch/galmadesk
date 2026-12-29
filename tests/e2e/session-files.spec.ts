@@ -91,15 +91,29 @@ test('files: upload, download, cancel and permission revoked, checked on disk', 
   // ── 4. the host user revokes "files" during a transfer: it stops, nothing stays, the viewer is told ──
   await viewerPage.getByTestId('viewer-files-pick').click();
   const rows = viewerPage.locator('[data-testid="viewer-transfer"][data-direction="upload"]').filter({ hasText: 'copia grande.bin' });
-  await expect(rows.last()).toHaveAttribute('data-status', 'active', { timeout: 30_000 });
+  await expect(rows).toHaveCount(2);
+  // the newest transfer is the first row
+  await expect(rows.first()).toHaveAttribute('data-status', 'active', { timeout: 30_000 });
   await expect.poll(() => partsOnA().length, { timeout: 15_000 }).toBe(1);
   const filesToggle = indicator.locator('[data-perm="files"]');
   await expect(filesToggle).toHaveAttribute('aria-pressed', 'true');
   await filesToggle.click();
   await expect(filesToggle).toHaveAttribute('aria-pressed', 'false');
   await expect.poll(() => listing(downloadsA), { timeout: 10_000 }).toEqual(['informe anual ñ (1).bin', 'informe anual ñ.bin']);
-  await expect(viewerPage.locator('[data-testid="viewer-transfer"][data-status="active"]')).toHaveCount(0, { timeout: 10_000 });
-  await expect(viewerPage.getByTestId('viewer-tb-folder')).toHaveAttribute('aria-disabled', 'true');
+  // the viewer's files panel closes and its button is disabled; the transfer is over there too
+  await expect(viewerPage.getByTestId('viewer-tb-folder')).toHaveAttribute('aria-disabled', 'true', { timeout: 10_000 });
+  await expect(viewerPage.getByTestId('viewer-files')).toHaveCount(0);
+  // granted again: the interrupted transfer is shown as such, and a new one works
+  await filesToggle.click();
+  await expect(filesToggle).toHaveAttribute('aria-pressed', 'true');
+  await expect(viewerPage.getByTestId('viewer-tb-folder')).not.toHaveAttribute('aria-disabled', 'true', { timeout: 10_000 });
+  await viewerPage.getByTestId('viewer-tb-folder').click();
+  await expect(rows).toHaveCount(2);
+  expect(['failed', 'cancelled']).toContain(await rows.first().getAttribute('data-status'));
+  pick([upload]);
+  await viewerPage.getByTestId('viewer-files-pick').click();
+  await expect(transfers.first()).toHaveAttribute('data-status', 'done', { timeout: 60_000 });
+  expect(listing(downloadsA)).toEqual(['informe anual ñ (1).bin', 'informe anual ñ (2).bin', 'informe anual ñ.bin']);
   // the session itself goes on
   await expect(root).toHaveAttribute('data-phase', 'connected');
   await expectSessionAlive(pair);

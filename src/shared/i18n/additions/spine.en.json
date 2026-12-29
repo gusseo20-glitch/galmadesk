@@ -12,5 +12,7 @@
   "errors.serverName": "The server does not answer to that address. Use the exact name its administrator gave you.",
   "errors.notGalmaDesk": "There is no GalmaDesk server at that address.",
   "errors.waylandHost": "This Linux session runs on Wayland: this device can connect to others, but cannot be controlled yet.",
-  "home.thisDevice.status.replaced": "This ID is in use in another window or on another device."
+  "home.thisDevice.status.replaced": "This ID is in use in another window or on another device.",
+  "home.securityNotice.unattendedReset": "The security settings were changed outside GalmaDesk. As a precaution, password access has been switched off and the password removed; set it again in Settings › Security.",
+  "home.securityNotice.pinsReset": "The list of known devices was changed outside GalmaDesk. As a precaution, keys, remembered permissions and saved passwords have been forgotten; the next connection with each device will be treated as the first."
 }

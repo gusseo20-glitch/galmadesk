@@ -15,7 +15,7 @@ M7 viewer UI · M8 packaging. "Spine" is the agent that writes the first version
 Source: `SECURITY-FINDINGS.md` in the build brief (ids SEC-01 … SEC-11). All were checked against the
 documents and accepted, two of them in a reduced form (A7 deferred to the password stage, A11 softened).
 
-### A1 (SEC-01) Pending handshakes do not occupy the session slot — owner M3 (spine) — implemented
+### A1 (SEC-01) Pending handshakes do not occupy the session slot — owner M3 (spine) — implemented — folded
 
 Replaces check 6 of PROTOCOL 2.3 and the matching rule in ARCHITECTURE 6.3. No message shape changes.
 
@@ -39,7 +39,7 @@ Replaces check 6 of PROTOCOL 2.3 and the matching rule in ARCHITECTURE 6.3. No m
 - Rate limits of check 2: the per-key limit applies to every key; requests from pinned keys neither
   count towards nor are dropped by the global limit.
 
-### A2 (SEC-02) `accept.mode` is bound to what the viewer did — owner M3 (spine) — implemented (interactive part)
+### A2 (SEC-02) `accept.mode` is bound to what the viewer did — owner M3 (spine) — implemented — folded
 
 Adds a viewer rule to PROTOCOL 2.4 and the viewer table of ARCHITECTURE 6.3. Schema unchanged.
 
@@ -93,7 +93,7 @@ Normative for PROTOCOL 3.6 / 3.7 and the `FileService` contract.
   session to be `connected`.
 - M3 accepts `viewer:permissions` only while the session is `connected` (spine).
 
-### A6 (SEC-06) The indicator cannot be hidden away — owner M2/M3 (spine) — implemented
+### A6 (SEC-06) The indicator cannot be hidden away — owner M2/M3 (spine) — implemented — folded
 
 Adds to ARCHITECTURE 4 and 6.3. No contract shape change.
 
@@ -103,7 +103,7 @@ Adds to ARCHITECTURE 4 and 6.3. No contract shape change.
 - `closed` for role `indicator` during a live session (a crashed or killed renderer included): reopen
   it once; if it disappears again or cannot be shown, end the session with `internal-error`.
 
-### A7 (SEC-07) Security settings on disk are sealed — owner M2, password stage (not in the skeleton)
+### A7 (SEC-07) Security settings on disk are sealed — owner M2, password stage — implemented — folded
 
 - `ConfigStore` never re-reads `config.json` while running. A sidecar `config.seal` holds an
   HMAC-SHA-256 over the canonical JSON of the `security` section, keyed from `SecretStore`, rewritten
@@ -115,14 +115,14 @@ Adds to ARCHITECTURE 4 and 6.3. No contract shape change.
   a controller with `control` has the rights of the host's OS user; the durable protections are the
   indicator and the `unattended-login` notification.
 
-### A8 (SEC-08) The global password throttle exempts pinned keys — owner M3, password stage
+### A8 (SEC-08) The global password throttle exempts pinned keys — owner M3, password stage — implemented — folded
 
 When `limiter.check(key)` refuses with `global-throttle` and
 `peers.checkPin(server, viewerId, viewerPub) === 'known'`, the attempt is allowed (the per-key back-off
 is tested first and still applies). This replaces "keys that authenticated successfully before" in
 PROTOCOL 2.4; the exemption survives restarts and password changes because it derives from the pin.
 
-### A9 (SEC-09) A `sid` is never reused — owner M3 (spine) — implemented
+### A9 (SEC-09) A `sid` is never reused — owner M3 (spine) — implemented — folded
 
 - Before check 1 of PROTOCOL 2.3: a `connect-request` whose `sid` equals a session that is live, not
   yet fully torn down, or seen in the last 10 minutes (bounded LRU, 256 entries) is dropped silently.
@@ -158,6 +158,31 @@ clients use Node's `ws`, which sends none). With a test. PROTOCOL 1.1 says so.
 
 Newest first. One line each: what changed, why, what a builder must do.
 
+- MAIN2-6 — M2/M3 (docs): A1, A2, A6, A7, A8 and A9 are now part of the prose (PROTOCOL.md 2.3 and
+  2.4; ARCHITECTURE.md 4, 6.3, 6.5, 6.6, 7.1, 7.5) and marked "— folded"; for them the documents are
+  the normative text again. The note S-2 below describes the state before this.
+- MAIN2-5 — M3: chat on the host is implemented in main as ARCHITECTURE 7.5 says (`chat:send`,
+  `host:chat`, `chat:message`, `session:command{chat}`, `IndicatorInit.chat`). No shape changed.
+  `SessionManagerHandle` gained `chatSend`, `chatReceived`, `viewerSubmitPassword`; the manager now
+  needs `ctx.config.on` (fake contexts must provide it) and accepts `newChatId` for tests.
+- MAIN2-4 — M2 (A7): `DeviceStatus.securityNotice?: 'unattended-reset' | 'pins-reset' | null` in
+  `src/shared/ipc.ts` (optional: existing fixtures need no change). Home should show a warning for
+  it (strings `home.securityNotice.unattendedReset` / `.pinsReset` in `src/shared/i18n/additions/spine.*.json`); until it does,
+  the reset is only logged. New files in the profile: `config.seal`, `seal-key.json`, `passwords/`;
+  `peers.json` gained `seal` and per-record `savedPassword`. `createConfigStore` / `createPeerStore`
+  take an optional `sealer` (without one nothing is sealed or checked: unit tests of other modules).
+- MAIN2-3 — M3 (password stage): `security:setUnattendedPassword`, `viewer:submitPassword` and
+  `viewer:retry{want:'password'}` are implemented; no shape changed. Setting a password does not
+  switch `allowUnattended` on (the Settings UI does that with `config:update`, as before). Length is
+  counted in code points of the NFKC form. A password-only request that is never proven ends with
+  `reject{timeout}` and no `request-missed` notification (nobody could have answered it).
+- MAIN2-2 — M2: `AppNotification` in `src/main/services/types.ts`: `session-ended` gained
+  `durationMs: number`, `chat-message` gained `text: string` (needed for the notification body; the
+  text is never logged). Callers of `ctx.notifier.show` with those kinds must pass them (only M3 does).
+- MAIN2-1 — M2: `createSignalingClient` takes an optional `localServer` dependency: while the URL
+  source is `local-server` it stays `unconfigured` until the embedded server runs on that port.
+  `createLocalServer` takes `{ config, log, userDataDir, appVersion }`. `CoreHandle.tray` exists;
+  `src/main/lifecycle.ts`, `src/main/tray/**`, `src/main/services/{autostart,notifier,seal}/**` are new.
 - S-2 — spine, state of the amendments after the walking skeleton. "implemented" in a heading of
   section 1 means: in the code with unit tests, but the prose of PROTOCOL.md / ARCHITECTURE.md has NOT
   been rewritten yet, so this file stays the normative text for them (whoever next edits those
