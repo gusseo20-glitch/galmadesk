@@ -1,0 +1,289 @@
+{
+ "summary": "Built and tested all Spike E building blocks in TypeScript (erasable syntax only: runs directly on Node 22.24, typechecks clean with TypeScript 7.1.2, 101 vitest 5.1.2 tests pass), and exercised them in Electron 45.8.2's main process (Node 24.24, BoringSSL) and on Node 24 via ELECTRON_RUN_AS_NODE.\n\nHeadline results:\n- Ed25519 identity on node:crypto behaves identically on OpenSSL and BoringSSL (sign 23-34 us, verify 47-100 us).\n- safeStorage on Linux without a keyring: the v45 async API reports \"available\" and returns a `v10` blob that I decrypted with Chromium's public hard-coded key, even when the backend reads `gnome_libsecret`. The secret store therefore probes the ciphertext prefix and falls back to a 0600 file.\n- Recommended PAKE: a self-contained SRP-6a (RFC 5054 3072-bit group, SHA-256, scrypt), validated against the RFC 5054 Appendix B vectors and against secure-remote-password, with transcript binding and key confirmation. scrypt N=2^16 costs 142 ms on Node 22 and about 0.3 s in Electron main.\n- Handshake review: 12 concrete flaws. The serious ones: first-contact MITM in interactive mode, a grindable SAS (collision found in 747 tries), unauthenticated renegotiation (Chromium accepted a re-offer with a different fingerprint and restarted DTLS), and a registration signature usable as a signing oracle. Fixes are implemented and tested.\n- Signaling server skeleton on ws 8.23.4: 2000 clients, 73-89 k relayed msg/s, about 14 KiB RSS per idle connection.\n- node:sqlite works unflagged on Node 22.24 (ExperimentalWarning) and without warning on Node 24.24.\n\nNot executed: the coturn, Docker, Caddy and nginx configs; real keyrings; Windows and macOS.",
+ "recommendation": "1. IDENTITY (src/identity.ts, src/encoding.ts). Ed25519 via node:crypto: generateKeyPairSync('ed25519'), crypto.sign(null, msg, key), crypto.verify(null, msg, key, sig). Raw 32-byte public key and 32-byte seed by stripping the RFC 8410 DER headers (SPKI prefix 302a300506032b6570032100, PKCS#8 prefix 302e020100300506032b657004220420). All binary protocol fields are base64url decoded with the strict fromB64u(). Fingerprint = top 100 bits of SHA-256(label || pub) as 20 Crockford-base32 chars. IDs = crypto.randomInt(100_000_000, 1_000_000_000).\n\n2. KEY STORAGE (src/secret-store.ts). Use the Electron 45 async API only (safeStorage.isAsyncEncryptionAvailable / encryptStringAsync / decryptStringAsync; the sync API is deprecated). Windows and macOS: safeStorage. Linux: safeStorage only if getSelectedStorageBackend() is not 'basic_text'/'unknown' AND a probe ciphertext does not start with 'v10'; otherwise a plaintext envelope written atomically with mode 0600 in a 0700 directory. Honour shouldReEncrypt. If an existing secret cannot be decrypted, throw and show recovery UI; never silently generate a new identity.\n\n3. PAKE (src/password-auth.ts, src/srp.ts, src/srp-groups.ts). Self-contained SRP-6a, one fixed suite 'rfc5054-3072/sha256/scrypt' (N = RFC 3526 group 15 prime, g = 5, 256-bit ephemerals, k = H(N|PAD(g)), u = H(PAD(A)|PAD(B))). x = scrypt(NFKC(password), 16-byte salt, N=2^16, r=8, p=1, dkLen=32, maxmem = 128*N*r + 1 MiB) via async crypto.scrypt. Key schedule HKDF-SHA256(PAD(S), salt = transcript hash); M1/M2 are HMACs; 32-byte session key. API: createVerifier(password) -> {v, suite, kdf, salt, verifier}; clientStart(); serverChallenge(record, start, context); clientProof(state, password, challenge, context); serverVerify(state, proof); clientVerify(state, confirm). `context` must be the handshake transcript hash. The viewer bounds the KDF parameters it receives (N 2^14..2^18, r=8, p<=4). Host uses AttemptLimiter (per-key back-off plus global cap with exemption for previously successful keys). Do not use secure-remote-password@0.3.1. Keep @serenity-kit/opaque@1.1.0 as the upgrade path if an externally audited PAKE is required.\n\n4. HANDSHAKE (src/handshake.ts, src/sdp-fingerprint.ts; REPORT.md section 3.3). Four hello messages before any prompt: connect-request{v, sessionId, viewerId, hostId, viewerPub, commitV=H(nonceV)} -> connect-ack{hostPub, nonceH, authModes} -> connect-open{nonceV, sigV} -> connect-auth{sigH}. TH = SHA-256(encodeFields('GalmaDesk/v1/handshake', [1, sessionId, viewerId, hostId, viewerPub, hostPub, nonceV, nonceH, authModes])). 6-digit SAS from TH shown in the accept dialog and on the viewer before the decision. Pin keys on both sides. SDP envelopes {type, seq, sdp, sig, mac?} sign encodeFields('GalmaDesk/v1/sdp', [TH, role, type, seq, SHA-256(exact sdp string), canonical fingerprint]); HMAC-SHA256 under the PAKE key is mandatory in password sessions; the DTLS fingerprint is pinned for the session and seq must increase. Apply the exact verified string to setRemoteDescription, then compare the real remote certificate (getStats or RTCDtlsTransport.getRemoteCertificates) with the pin. Renegotiate over the data channel; use seq+1 envelopes through the server only for ICE restart. Registration signs encodeFields('GalmaDesk/v1/register', [serverName, nonce32, pub]). Offer a one-time session password as the default support flow.\n\n5. SERVER (src/server.ts, src/server-main.ts). ws@8.23.4 with noServer + manual 'upgrade' handler, maxPayload 64 KiB, perMessageDeflate false, ping every 25 s with terminate on a missed pong, token buckets (per connection burst 60 / 20 per s; per IP connects burst 30 / 1 per s; new devices 10 per hour; 64 connections per IP; IPv6 keyed by /64), trustedProxyHops with X-Forwarded-For counted from the right, relay refused with 'busy' above bufferedAmount 256 KiB, close(1001) graceful shutdown. Run on Node 24 LTS (>= 24.15) with SqliteRegistry (node:sqlite, WAL, synchronous=FULL) as default and JsonFileRegistry as explicit fallback (STORE=sqlite|json, no auto-switch). Bundle: esbuild --bundle --platform=node --format=esm with a createRequire banner.\n\n6. TURN (src/turn-credentials.ts, deploy/). coturn use-auth-secret + static-auth-secret; username = `${expiryUnixSeconds}:${deviceId}`, credential = base64(HMAC-SHA1(secret as text, username)), TTL 3600 s; iceServers = [{urls:[stun...]}, {urls:[turn udp, turn tcp, turns tcp], username, credential}]. The deploy/ files are a reviewed starting point that has not been run.",
+ "verifiedFacts": [
+  {
+   "claim": "Ed25519 raw 32-byte key import/export through fixed DER prefixes, sign and verify work identically in Node 22.24 (OpenSSL 3.5.10) and Electron 45.8.2 main (Node 24.24, BoringSSL); RFC 8032 section 7.1 TEST 1 reproduces; raw export equals JWK x/d.",
+   "evidence": "<spikes>/E-security-server/test/identity.test.ts (10 tests pass); out/electron-main-check.full.json ed25519.ok=true",
+   "how": "executed",
+   "platform": "linux"
+  },
+  {
+   "claim": "Ed25519 cost: Node 22.24 keygen 34.5 us, sign 33.8 us, verify 93-101 us; Electron 45 main sign 23.2 us, verify 46.6 us.",
+   "evidence": "out/identity-bench-node22.txt, out/crypto-bench-node22.json, out/electron-main-check.full.log",
+   "how": "executed",
+   "platform": "linux"
+  },
+  {
+   "claim": "Buffer.from(s,'base64url') is lenient: 'AR' and 'AQ' decode to the same byte, and '+', '/', '=' and stray characters are accepted. A strict decoder is needed for pinned or compared values.",
+   "evidence": "test/identity.test.ts 'rejects what Buffer.from(...,\"base64url\") silently accepts'",
+   "how": "executed",
+   "platform": "all"
+  },
+  {
+   "claim": "In Electron 45 the synchronous safeStorage methods (encryptString, decryptString, isEncryptionAvailable) are deprecated in favour of encryptStringAsync, decryptStringAsync (returns {result, shouldReEncrypt}) and isAsyncEncryptionAvailable; getSelectedStorageBackend is Linux-only with values basic_text, gnome_libsecret, kwallet, kwallet5, kwallet6, unknown.",
+   "evidence": "<scratch>/probe/node_modules/electron/electron.d.ts lines 12864-12953; deprecation warnings printed at runtime",
+   "how": "read-docs",
+   "platform": "all"
+  },
+  {
+   "claim": "Under Xvfb with no keyring, safeStorage backend is 'basic_text' ('unknown' before ready). Sync isEncryptionAvailable() is false and encryptString throws, but isAsyncEncryptionAvailable() resolves true and encryptStringAsync returns a 67-byte 'v10' blob.",
+   "evidence": "out/electron-main-check.default.json, out/electron-main-check.basic.json",
+   "how": "executed",
+   "platform": "linux"
+  },
+  {
+   "claim": "The 'v10' safeStorage ciphertext is obfuscation only: it decrypts with AES-128-CBC, key PBKDF2-HMAC-SHA1('peanuts','saltysalt',1 iteration,16 bytes), IV 16 spaces.",
+   "evidence": "v10DecryptedWithPublicHardcodedKey=true in all out/electron-main-check.*.json safeStorage sections; code in electron/main-check.ts",
+   "how": "executed",
+   "platform": "linux"
+  },
+  {
+   "claim": "The backend name does not prove protection: with --password-store=gnome-libsecret, or XDG_CURRENT_DESKTOP=GNOME under dbus-run-session, and no secret service running, the backend reads 'gnome_libsecret' and the async API reports available, yet the ciphertext is still 'v10' and decrypts with the hard-coded key.",
+   "evidence": "out/electron-main-check.libsecret-flag.json, out/electron-main-check.gnome-env-dbus.json",
+   "how": "executed",
+   "platform": "linux"
+  },
+  {
+   "claim": "The SRP-6a core reproduces the RFC 5054 Appendix B vectors (k, x, v, A, B, u, premaster secret on both sides).",
+   "evidence": "test/srp.test.ts; vectors taken from mozilla/node-srp test/test_rfc_5054.js (refs/dl/node-srp-test_rfc_5054.js) because rfc-editor.org is unreachable from the sandbox",
+   "how": "executed",
+   "platform": "all"
+  },
+  {
+   "claim": "The embedded 3072-bit SRP modulus equals node's getDiffieHellman('modp15') prime (also inside Electron main); the 2048-bit modulus equals the one in secure-remote-password; all three moduli are safe primes and g is a primitive root.",
+   "evidence": "test/srp.test.ts 'group parameters'; out/electron-main-check.full.json modp15EqualsEmbedded=true",
+   "how": "executed",
+   "platform": "linux"
+  },
+  {
+   "claim": "Our SRP arithmetic derives the same session key as secure-remote-password@0.3.1 in both roles once its non-RFC unpadded k = H(N|g) is reproduced.",
+   "evidence": "test/srp.test.ts 'interop'",
+   "how": "executed",
+   "platform": "all"
+  },
+  {
+   "claim": "scrypt r=8,p=1 cost: Node 22.24 N=2^14 32.5 ms, 2^15 68 ms, 2^16 142 ms, 2^17 286 ms, 2^18 581 ms; Electron 45 main 60 / 136 / 275-310 / 559-590 / 1128 ms (BoringSSL about 2x slower). With the default maxmem scrypt throws at N=2^15 in both runtimes.",
+   "evidence": "out/crypto-bench-node22.json, out/electron-main-check.full.log",
+   "how": "executed",
+   "platform": "linux"
+  },
+  {
+   "claim": "Recommended PAKE cost per login: clientStart 2.5-3.3 ms, serverChallenge 11-13.5 ms, clientProof 153 ms (Node 22) or 288-312 ms (Electron main) including scrypt 2^16, serverVerify 0.1 ms; JSON wire sizes 557 / 619 / 52 bytes. Wrong password, tampered salt/A/B/kdf/M1/M2, context mismatch, replayed proof, out-of-range A/B and hostile KDF parameters are all rejected.",
+   "evidence": "test/password-auth.test.ts (14 tests); out/crypto-bench-node22.json; out/electron-main-check.full.json pake",
+   "how": "executed",
+   "platform": "linux"
+  },
+  {
+   "claim": "secure-remote-password@0.3.1: round trip works in Node 22 (222 ms) and Electron main (247-261 ms); bundles for Node with esbuild (cjs, 52 KB) and rolldown 1.6.0 (43.7 KB, also run on Node 24). esbuild --format=esm fails at runtime with 'Dynamic require of \"crypto\" is not supported' unless a createRequire banner is added; Node ESM import of 'secure-remote-password/client' fails with ERR_MODULE_NOT_FOUND (needs '/client.js').",
+   "evidence": "out/srp-esbuild.cjs, out/srp-esbuild.mjs, out/srp-rolldown.cjs; bench/crypto-bench.ts output",
+   "how": "executed",
+   "platform": "linux"
+  },
+  {
+   "claim": "secure-remote-password@0.3.1 is fixed to the 2048-bit group and SHA-256, derives x with a single fast hash H(salt, H(user:password)), uses k = H(N, g) with unpadded g, compares proofs non-constant-time, and depends on 7 packages including jsbn. Last release 2018-06-05.",
+   "evidence": "node_modules/secure-remote-password/{client.js,server.js,lib/params.js,lib/srp-integer.js}; npm view secure-remote-password time",
+   "how": "read-source",
+   "platform": "all"
+  },
+  {
+   "claim": "@serenity-kit/opaque@1.1.0 (published 2026-02-01) completes an OPAQUE registration (201 ms) and login (185 ms) in Node 22; wrong password and a tampered finish message are rejected. It is one 435 KB JS file with embedded WASM. @noble/curves@2.5.2 ships oprf and frost but no SPAKE2/CPace/OPAQUE. @cloudflare/opaque-ts@0.7.5 pins the deprecated @noble/hashes@0.4.4.",
+   "evidence": "pake-eval/opaque-roundtrip.mjs output; npm install warning; package listing",
+   "how": "executed",
+   "platform": "linux"
+  },
+  {
+   "claim": "A 6-digit SAS without a nonce commitment is grindable: a collision between the two sides' codes was found after 747 trial nonces per side.",
+   "evidence": "test/handshake.test.ts 'WHY the commitment is needed'; out/vitest-full.txt",
+   "how": "executed",
+   "platform": "all"
+  },
+  {
+   "claim": "Chromium 156 (Electron 45.8.2) accepts via setRemoteDescription an ICE-restart offer whose a=fingerprint was replaced; the receiver's DTLS transport goes from 'connected' to 'connecting' and the data channel closes.",
+   "evidence": "out/electron-main-check.full.json and out/electron-main-check.sdp.json fingerprintChangeOnRenegotiation (reproduced twice)",
+   "how": "executed",
+   "platform": "linux"
+  },
+  {
+   "claim": "Chromium 156 accepts an SDP whose only fingerprint is sha-1 and accepts 'SHA-256' with lowercase hex; it rejects an SDP without a fingerprint ('Called with SDP without DTLS fingerprint'). RTCCertificate.getFingerprints() returns lowercase hex, RTCStats uppercase.",
+   "evidence": "out/electron-main-check.full.json sdp.offerWithSha1Fingerprint, offerWithUppercaseAlgLowercaseHex, offerWithoutFingerprint, generatedCertFingerprints",
+   "how": "executed",
+   "platform": "linux"
+  },
+  {
+   "claim": "Real Chromium 156 offer/answer: CRLF, BUNDLE of 3 m-sections, identical media-level a=fingerprint:sha-256 in every section and none at session level. Negotiated DTLS 1.3 (tlsVersion FEFC), TLS_AES_128_GCM_SHA256, SRTP_AES128_CM_HMAC_SHA1_80.",
+   "evidence": "out/sdp/electron45-offer.sdp, out/sdp/electron45-answer.sdp; out/electron-main-check.full.json statsA/statsB",
+   "how": "executed",
+   "platform": "linux"
+  },
+  {
+   "claim": "The certificate DTLS really used can be checked after connect: getStats() transport.remoteCertificateId -> certificate.fingerprint, and SHA-256 of RTCDtlsTransport.getRemoteCertificates()[0], both equal the fingerprint in the peer's SDP.",
+   "evidence": "out/electron-main-check.sdp.json aRemoteCertSha256FromGetRemoteCertificates vs statsA",
+   "how": "executed",
+   "platform": "linux"
+  },
+  {
+   "claim": "Signed SDP envelopes reject modified SDP, swapped fingerprint, wrong signer, wrong role, wrong session, wrong type, replayed or stale seq, missing or wrong MAC in password sessions, and a correctly signed certificate change mid-session.",
+   "evidence": "test/handshake.test.ts (10 tests), test/sdp-fingerprint.test.ts (12 tests)",
+   "how": "executed",
+   "platform": "all"
+  },
+  {
+   "claim": "Signaling server skeleton on ws@8.23.4 passes 12 integration tests: /health, 426/404, signed registration bound to server name and nonce, relay with server-set 'from', offline, reconnect replacement (4001), register timeout (4002), maxPayload (1009), per-connection and per-IP limits with X-Forwarded-For, new-device limit, heartbeat termination (1006), backpressure, graceful shutdown (1001), ICE credentials.",
+   "evidence": "test/server.test.ts; out/vitest-full.txt",
+   "how": "executed",
+   "platform": "linux"
+  },
+  {
+   "claim": "Load test, Node 22.24, loopback, 2000 clients each with its own identity and simulated IP: connect + verify + durable registration in 0.98 s (JSON store, final code) / 1.32 s (SQLite); 400 000 relayed 1.2 KiB messages at 73-89 k msg/s with the server at 0.69-0.80 of one core (client process is the bottleneck); low-rate latency p50 1.3-3.4 ms; server RSS 84 MiB idle, 110 MiB with 2000 connections (about 14 KiB each), 209 MiB after 509 MB relayed.",
+   "evidence": "out/load-test-2000-json.json, out/load-test-2000-json.before-registry-fix.json, out/load-test-2000-sqlite.json",
+   "how": "executed",
+   "platform": "linux"
+  },
+  {
+   "claim": "Backpressure works: 1961 x 48 KiB sent to a receiver that stopped reading resulted in 88 relayed, 1853 'busy' errors, the receiver removed by the heartbeat, server RSS 73 -> 95 MiB.",
+   "evidence": "test/server.test.ts backpressure test; out/vitest-full.txt",
+   "how": "executed",
+   "platform": "linux"
+  },
+  {
+   "claim": "node:sqlite on Node 22.24.0 needs no flag, exports DatabaseSync/StatementSync/constants/backup, prints an ExperimentalWarning (SQLite 3.54.1). On Node 24.24.0 (Electron as Node) the same code runs with no warning; it also loads in Electron 45 main.",
+   "evidence": "out/runtime-smoke.cjs output on both runtimes; out/electron-main-check.full.json nodeSqlite",
+   "how": "executed",
+   "platform": "linux"
+  },
+  {
+   "claim": "node:sqlite stability per Node docs: v22.x 'Stability 1.1 - Active development' (unflagged since 22.13.0); v24.x 'Stability 1.2 - Release candidate' since 24.15.0; main branch 'Stable' as of v27.",
+   "evidence": "refs/dl/node-sqlite-v22.x.md, node-sqlite-v24.x.md, node-sqlite-main.md (nodejs/node doc/api/sqlite.md)",
+   "how": "read-docs",
+   "platform": "all"
+  },
+  {
+   "claim": "Registry stores: JSON snapshot costs 7.8 ms per durable registration at 10k devices and 82 ms at 100k (whole-file rewrite); SQLite costs 0.01-0.08 ms regardless of size, lookups 3-4 us. fsync appears nearly free on this filesystem, so absolute durable-write numbers are optimistic.",
+   "evidence": "out/registry-bench.json; test/registry-store.test.ts (12 tests, both stores)",
+   "how": "executed",
+   "platform": "linux"
+  },
+  {
+   "claim": "coturn REST API: username = '<expiry unix seconds>:<userid>', credential = base64(HMAC-SHA1(secret, username)); the timestamp is the leading all-digit part and requests with timestamp < now are refused; the key is strlen(secret) bytes of the secret as text.",
+   "evidence": "refs/dl/coturn-userdb.c lines 331-360, 539-606; refs/dl/coturn-turnserver.conf lines 330-373; refs/dl/coturn-README.turnserver lines 871-879",
+   "how": "read-source",
+   "platform": "all"
+  },
+  {
+   "claim": "TURN credential code matches an independent computation: secret 'north', username '1700003600:123456789' gives '7weQw0kBEyjXYqF9N9xZljRuBfU=' from both Node and the openssl CLI.",
+   "evidence": "test/turn-credentials.test.ts; printf ... | openssl dgst -sha1 -hmac north -binary | base64",
+   "how": "executed",
+   "platform": "linux"
+  },
+  {
+   "claim": "nginx proxy_read_timeout and proxy_send_timeout default to 60 s. Caddy reverse_proxy stream_timeout defaults to no timeout, WebSocket streams are closed on config reload unless stream_close_delay is set, client-supplied X-Forwarded-For is dropped for untrusted clients, and 'respond' is ordered before 'reverse_proxy' in the default directive order.",
+   "evidence": "refs/dl/nginx-proxy-module.c lines 3732-3738; refs/dl/caddy-reverseproxy.go lines 192-209, 1142-1203; refs/dl/caddy-directives.go",
+   "how": "read-source",
+   "platform": "all"
+  },
+  {
+   "claim": "Current coturn is 4.19.2; no-loopback-peers was replaced by the opt-in allow-loopback-peers and the CLI is opt-in ('cli'); Docker tags include 4.19 and the docker README recommends --network=host.",
+   "evidence": "refs/dl/coturn-turnserver.conf lines 806-819, 905; refs/dl/coturn-docker-README.md lines 16-60; ns_turn_defs.h TURN_SERVER_VERSION",
+   "how": "read-source",
+   "platform": "all"
+  },
+  {
+   "claim": "Toolchain: Node 22.24 runs the .ts sources directly; tsc 7.1.2 --noEmit passes with strict, erasableSyntaxOnly and allowImportingTsExtensions; vitest 5.1.2 runs 101 tests in 3.1 s; esbuild 0.28.2 bundles the server into one 165 KB ESM file that starts, serves /health and exits cleanly on SIGTERM (idle RSS 52 MiB).",
+   "evidence": "out/tsc.txt, out/vitest-full.txt, out/server.bundle.mjs",
+   "how": "executed",
+   "platform": "linux"
+  },
+  {
+   "claim": "SRP gives one online password guess per protocol run regardless of KDF strength, so weak KDF parameters sent by a fake host do not enable offline attacks; the KDF matters only if the verifier file is stolen.",
+   "evidence": "Reasoning from the SRP-6a equations (B = k*v' + g^b lets a fake host compute S only for the embedded guess); not tested",
+   "how": "inferred",
+   "platform": "all"
+  }
+ ],
+ "pitfalls": [
+  "safeStorage async API on Linux says 'available' and encrypts with a public hard-coded key when no keyring is reachable, even when getSelectedStorageBackend() returns 'gnome_libsecret'. Check the ciphertext prefix ('v10' = unprotected), not just the backend name.",
+  "The synchronous safeStorage API is deprecated in Electron 45 and prints warnings; data encrypted by the async API could not be decrypted by the sync API in the no-keyring state.",
+  "Never regenerate the device identity when a stored secret fails to decrypt: that silently changes the key and the ID and triggers key-change warnings on every peer.",
+  "Buffer.from(x, 'base64url') accepts non-canonical input; compare, pin and store keys only after strict decoding.",
+  "crypto.scrypt throws at N=2^15, r=8 unless maxmem is raised; BoringSSL in Electron is about twice as slow as OpenSSL in Node.",
+  "KDF parameters arrive from the peer: bound them before use or a fake host can make the viewer allocate arbitrary memory.",
+  "A short SAS is only safe with a commit-then-reveal of nonces and must be shown before the user accepts; deriving it from DTLS fingerprints after the offer is too late and grindable.",
+  "Use a distinct label for every signature purpose. 'Registration = signature over a server nonce' with the same key as session signatures gives a malicious server a signing oracle and allows cross-server relay; bind server name and fix the nonce length.",
+  "setRemoteDescription accepts a later offer with a different fingerprint and restarts DTLS: authenticate every offer/answer (sequence number, same transcript), and refuse any fingerprint change within a session.",
+  "Chromium accepts sha-1 fingerprints; reject them in the app. Sign SHA-256 of the exact SDP string and apply that same string; do not re-serialise.",
+  "In password sessions the HMAC must be mandatory local policy, not 'verify if present'.",
+  "A plain lockout after N wrong passwords lets anyone who knows the 9-digit ID disable unattended access; IDs are enumerable and keys are free to mint.",
+  "The 9-digit ID is a locator the server controls, not an identity; the accept dialog must show pin status, fingerprint and SAS rather than a server-asserted ID.",
+  "X-Forwarded-For must be read from the right by trusted hop count, and the Node port must be reachable only through the proxy.",
+  "Refusing relays above a bufferedAmount threshold means a 'terminate above hard limit' branch is unreachable; the heartbeat is what removes a stuck receiver.",
+  "An unref()ed debounce timer plus pending flush() waiters made JsonFileRegistry.flush() hang in a process with no other handles (found by the benchmark, fixed, regression test added).",
+  "JSON registry rewrites the whole file per durable registration (82 ms at 100k devices) and a corrupt file must stop the server rather than start empty.",
+  "node:sqlite is synchronous (blocks the event loop per statement) and prints an ExperimentalWarning on Node 22.",
+  "esbuild --format=esm with CommonJS dependencies (ws, secure-remote-password) needs a createRequire banner, otherwise 'Dynamic require of ... is not supported' at runtime.",
+  "Running .ts directly on Node requires erasable syntax only (no enums or parameter properties) and '.ts' import specifiers, which need allowImportingTsExtensions in tsconfig.",
+  "coturn: the secret is used as text (do not hex-decode), the user id must not contain ':', and two options I first wrote from memory (no-loopback-peers, no-cli) no longer exist in current coturn.",
+  "Caddy: a bare 'respond 404' next to reverse_proxy answers every request because respond is ordered first; use handle blocks. nginx cuts idle WebSockets after 60 s by default.",
+  "BigInt arithmetic is not constant-time and BigInt/strings cannot be zeroised; acceptable for single-use SRP ephemerals, not for long-lived secrets.",
+  "Passwords must be NFKC-normalised before the KDF or the same password typed on different platforms may not match.",
+  "Unset NODE_OPTIONS when launching Electron here; the ambient --use-openssl-ca is rejected."
+ ],
+ "artifacts": [
+  "<spikes>/E-security-server/REPORT.md",
+  "<spikes>/E-security-server/src/identity.ts",
+  "<spikes>/E-security-server/src/encoding.ts",
+  "<spikes>/E-security-server/src/secret-store.ts",
+  "<spikes>/E-security-server/src/atomic-file.ts",
+  "<spikes>/E-security-server/src/password-auth.ts",
+  "<spikes>/E-security-server/src/srp.ts",
+  "<spikes>/E-security-server/src/srp-groups.ts",
+  "<spikes>/E-security-server/src/handshake.ts",
+  "<spikes>/E-security-server/src/sdp-fingerprint.ts",
+  "<spikes>/E-security-server/src/server.ts",
+  "<spikes>/E-security-server/src/server-main.ts",
+  "<spikes>/E-security-server/src/rate-limiter.ts",
+  "<spikes>/E-security-server/src/client-ip.ts",
+  "<spikes>/E-security-server/src/registry-store.ts",
+  "<spikes>/E-security-server/src/turn-credentials.ts",
+  "<spikes>/E-security-server/test/password-auth.test.ts",
+  "<spikes>/E-security-server/test/srp.test.ts",
+  "<spikes>/E-security-server/test/handshake.test.ts",
+  "<spikes>/E-security-server/test/sdp-fingerprint.test.ts",
+  "<spikes>/E-security-server/test/server.test.ts",
+  "<spikes>/E-security-server/test/secret-store.test.ts",
+  "<spikes>/E-security-server/test/registry-store.test.ts",
+  "<spikes>/E-security-server/electron/main-check.ts",
+  "<spikes>/E-security-server/bench/load-test.ts",
+  "<spikes>/E-security-server/bench/crypto-bench.ts",
+  "<spikes>/E-security-server/bench/registry-bench.ts",
+  "<spikes>/E-security-server/deploy/turnserver.conf",
+  "<spikes>/E-security-server/deploy/docker-compose.yml",
+  "<spikes>/E-security-server/deploy/Caddyfile",
+  "<spikes>/E-security-server/deploy/nginx-signaling.conf",
+  "<spikes>/E-security-server/pake-eval/opaque-roundtrip.mjs",
+  "<spikes>/E-security-server/out/vitest-full.txt",
+  "<spikes>/E-security-server/out/electron-main-check.full.json",
+  "<spikes>/E-security-server/out/electron-main-check.libsecret-flag.json",
+  "<spikes>/E-security-server/out/load-test-2000-json.json",
+  "<spikes>/E-security-server/out/registry-bench.json",
+  "<spikes>/E-security-server/out/sdp/electron45-offer.sdp",
+  "<spikes>/E-security-server/tsconfig.json",
+  "<spikes>/E-security-server/package.json"
+ ],
+ "openQuestions": [
+  "safeStorage with a real keyring was not run (no libsecret/KWallet daemon here). That a keyring-backed ciphertext starts with 'v11' is recalled from Chromium, not observed; verify on GNOME and KDE, including what happens when the keyring is locked or disappears later. Windows DPAPI and macOS Keychain behaviour of the async API and of shouldReEncrypt was not run.",
+  "scrypt default: N=2^16 (about 0.3 s in Electron main here) versus N=2^17 (about 0.6 s). The OWASP figure of 2^17 is from memory and unverified; decide after measuring on low-end hardware.",
+  "The coturn config, docker-compose, Dockerfile, Caddyfile and nginx config were cross-read against upstream sources but never executed; the TURN credentials were not checked against a running coturn.",
+  "RFC 5054 text was unreachable; vectors and group constants come from mozilla/node-srp and were cross-validated, but the RFC itself was not read.",
+  "The experiment showed DTLS teardown after a fingerprint change; I did not run an attacker completing a new DTLS handshake with a substitute certificate.",
+  "The 10^-6 SAS bound with nonce commitment is a standard argument, not something the tests prove; the handshake has had no third-party review.",
+  "Should all post-hello signaling be end-to-end encrypted (ephemeral X25519 + AEAD) in v1 so the server sees neither SDP nor candidates, or is sign-only enough for the first release?",
+  "Trickle ICE with signed per-candidate envelopes versus waiting for gathering and shipping candidates inside the signed SDP: needs a latency measurement from the media spike.",
+  "Silent re-authorisation after a full reconnect (new RTCPeerConnection): a resumption secret exchanged over the first data channel, or always re-prompt / re-run SRP?",
+  "Should unattended access require the viewer key to be on a paired-devices allowlist by default, with the password as a second factor?",
+  "Registry policy: IDs must never be reassigned, but what is the retention and cleanup policy for inactive devices, and how is presence exposed without enabling ID enumeration?",
+  "The load test used one client process on the same machine without TLS or a proxy; the server is single-process with in-memory presence, so horizontal scaling would need shared state.",
+  "Electron made background requests to redirector.gvt1.com and www.google.com during the runs (blocked by the sandbox proxy); not investigated in this spike.",
+  "tssrp6a and fast-srp-hap were not evaluated."
+ ]
+}

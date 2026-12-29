@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16" role="img" aria-label="GalmaDesk, sesión activa">
+  <!-- Tray / menu-bar glyph while a remote session is active. Monochrome (black + alpha), template-image safe:
+       the state is carried by SHAPE (a solid dot docked on the open corner), not by colour.
+       On platforms that keep colours (Windows, Linux) use tray-active-color.svg, where the dot is amber. -->
+  <path d="M7 3H4.5A2.5 2.5 0 0 0 2 5.5v5A2.5 2.5 0 0 0 4.5 13h7a2.5 2.5 0 0 0 2.5-2.5V8H8"
+        fill="none" stroke="#000000" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="12.5" cy="3.5" r="3" fill="#000000"/>
+</svg>

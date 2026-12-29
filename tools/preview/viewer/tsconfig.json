@@ -1,0 +1,9 @@
+{
+  "extends": "../../../tsconfig.web.json",
+  "compilerOptions": {
+    "tsBuildInfoFile": "../../../node_modules/.tmp/tsconfig.preview-viewer.tsbuildinfo",
+    "paths": { "@shared/*": ["../../../src/shared/*"] }
+  },
+  "include": ["./*.ts", "./*.tsx", "../../../src/renderer/env.d.ts", "../../../src/renderer/shared/bridge.d.ts"],
+  "exclude": ["./vite.config.ts"]
+}

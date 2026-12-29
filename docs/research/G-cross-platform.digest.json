@@ -1,0 +1,320 @@
+{
+ "summary": "Built a cited fact sheet for all 7 items against the exact sources of Electron 45.8.2 (tag v45.8.2, sparse clone) and Chromium 156.0.8078.159 (GitHub mirror), plus Microsoft Win32 doc sources, Apple doc JSON and electron-builder 26.18.0 typings. Ran 12 experiments on Linux/X11 (Xvfb + openbox); nothing could be executed on Windows, macOS or Wayland, so those parts are read-source/read-docs/inferred and labelled as such.\n\nHeadline results:\n- Electron 44/45 broke parts of the draft: `clipboard` is main-process-only and async (W3C style); sandboxed preloads have no `events`/`timers`/`url`/`Buffer`; screen capture permission is now `display-capture`.\n- Keyboard Lock works, but only in HTML fullscreen; `globalShortcut` does not fire while it is active; the default app menu steals Ctrl+R/Ctrl+W.\n- A permission check handler that denies `media` turns ICE host candidates into mDNS names.\n- `new URL('app://…').origin` is `'null'` in the main process.\n- `getDisplayMedia` works on a privileged `app://` scheme with a header CSP and needs no user gesture.\n- Coordinates: DIP layouts are re-flowed per OS; `Display.size × scaleFactor` is lossy; per-OS conversion recipes are given.\n- Windows: an asInvoker non-service app cannot control elevated windows, the UAC/lock secure desktop, or send Ctrl+Alt+Del.\n- macOS: `getMediaAccessStatus('screen')` is only granted/denied; the first `getSources()` prompts and rejects.\n\nNot established: WebRTC PipeWire/portal internals (webrtc.googlesource.com unreachable), SmartScreen and software-SAS policy defaults (learn.microsoft.com unreachable), and macOS 15+ recurring capture consent.\n\nFull details, commands and raw numbers are in REPORT.md.",
+ "recommendation": "Pin electron@45.8.2 (Chromium 156.0.8078.159, Node 24.24.0); floor is macOS 13+, x64/arm64 only.\n\nUI AND SECURITY\n- Serve the UI from a privileged custom scheme: `protocol.registerSchemesAsPrivileged([{scheme:'app',privileges:{standard:true,secure:true,supportFetchAPI:true}}])` before ready, then `protocol.handle('app', …)`.\n- In the handler: `path.resolve` + `startsWith(ROOT+sep)` guard, try/catch around `net.fetch(file://)` returning 404, and a CSP header: `default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: mediastream:; connect-src 'self' wss: ws:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`.\n- Windows: `sandbox:true, contextIsolation:true, nodeIntegration:false, webviewTag:false`; bundled preload that requires only `electron`.\n- `Menu.setApplicationMenu(null)`; `setWindowOpenHandler(()=>({action:'deny'}))`; `will-navigate` → `preventDefault`.\n- Identify our pages with `protocol==='app:' && host==='galmadesk'` or `frame.origin`, never Node `URL.origin`.\n- Validate `event.senderFrame.origin` on every IPC.\n\nPERMISSIONS\n- `setPermissionRequestHandler`: grant only `display-capture` to the host window and `keyboardLock`, `fullscreen`, `pointerLock` to the viewer.\n- `setPermissionCheckHandler`: return true for `media` from our origin, otherwise ICE host candidates become mDNS.\n\nCAPTURE\n- Use `getDisplayMedia()` + `setDisplayMediaRequestHandler`.\n- In the handler check `request.frame.origin` and our session state, then `desktopCapturer.getSources({types:['screen'],thumbnailSize:{width:0,height:0}})` (about 2 ms).\n- Pick the source by `String(display.id)===source.display_id`; wrap in try/catch and `callback(null)` on failure.\n- Never include `'window'` in the capture path; never set `useSystemPicker`; no system audio in v1.\n\nINPUT COORDINATES\n- The viewer sends `{displayId,nx,ny}` in 0..1; the host main process converts.\n- Windows: `screen.dipToScreenRect(null,d.bounds)` gives physical virtual-desktop pixels; inject with SendInput `MOVE|ABSOLUTE|VIRTUALDESK`, normalised over `SM_*VIRTUALSCREEN`.\n- macOS: `d.bounds.x + nx*d.bounds.width` (points, no scale factor).\n- X11: `d.nativeOrigin + round(n*(framePx-1))`.\n- Prefer the captured frame size over `size*scaleFactor`. Re-publish the layout on `display-added`, `display-removed`, `display-metrics-changed`.\n\nVIEWER KEYBOARD\n- `document.documentElement.requestFullscreen()` then `navigator.keyboard.lock()`.\n- Implement the leave-control combo in the renderer keydown handler; hold-Esc (over 1.5 s) is the built-in fallback.\n- Keep `globalShortcut` only for a host-side panic key.\n\nHOST INDICATOR\n- Frameless window with `alwaysOnTop`, `focusable:false`, `skipTaskbar`, `setAlwaysOnTop(true,'screen-saver')`, `setVisibleOnAllWorkspaces(true,{visibleOnFullScreen:true})`, `showInactive()`.\n- Do not depend on `setContentProtection`; it is a no-op on Linux.\n\nCLIPBOARD AND FILES\n- Sync the clipboard in the main process with the async API, polling `readText()` + hash every 500–1000 ms only during a session.\n- Allow-list `text/plain` (optionally `text/html`, `image/png`) from the peer.\n- Get file paths with `webUtils.getPathForFile` in the preload; save under `path.join(app.getPath('downloads'),'GalmaDesk')` with mkdir.\n\nPER-OS SCOPE FOR V1\n- Windows: per-user one-click NSIS, asInvoker, `app.setAppUserModelId(appId)`, autostart via `app.setLoginItemSettings({openAtLogin:true,args:['--hidden']})`. Document that elevated windows, UAC, lock screen and Ctrl+Alt+Del are unavailable; service + per-machine is v2.\n- macOS: gate hosting on `getMediaAccessStatus('screen')==='granted'` and `isTrustedAccessibilityClient(false)`; offer Open Settings + Relaunch. Developer ID signing + notarisation is needed for grants to persist.\n- Linux: X11 sessions only for control; detect Wayland and degrade. Autostart by writing `~/.config/autostart/*.desktop`.\n\nOTHER\n- Use `safeStorage.*Async`.\n- E2E: one `--user-data-dir` per instance.\n- Release fuses via `flipFuses` with `strictlyRequireAllFuses`: RunAsNode, NodeOptions, NodeCliInspect and GrantFileProtocolExtraPrivileges off; OnlyLoadAppFromAsar on; ASAR integrity on for Windows/macOS. Run Playwright against an unfused build.",
+ "verifiedFacts": [
+  {
+   "claim": "Electron 45.8.2 embeds Chromium 156.0.8078.159 and Node 24.24.0.",
+   "evidence": "DEPS of tag v45.8.2 (chromium_version '156.0.8078.159', node_version 'v24.24.0'); process.versions in <spikes>/G-cross-platform/exp/out/01-screen-sf1.log",
+   "how": "executed",
+   "platform": "all"
+  },
+  {
+   "claim": "Display.bounds/workArea/size are DIP; BrowserWindow bounds are DIP. With scale factor 2 on a 1920x1080 X screen, bounds are 960x540 and a window at DIP 100,100 400x300 sits at X pixels 200,200 800x600.",
+   "evidence": "exp/01-screen.js with --force-device-scale-factor=2; xwininfo output; exp/out/01-screen-sf2.log",
+   "how": "executed",
+   "platform": "linux"
+  },
+  {
+   "claim": "screen.dipToScreenPoint/screenToDipPoint exist on Windows and Linux (X11 only; on Wayland they return the input unchanged); dipToScreenRect/screenToDipRect are Windows-only; none exist on macOS.",
+   "evidence": "src/electron-v45.8.2/shell/browser/api/electron_api_screen.cc L165-L201 and L229-L236; docs/api/screen.md L139-L182; on Linux typeof dipToScreenRect === 'undefined' in exp/out/01-screen-sf1.log",
+   "how": "read-source",
+   "platform": "all"
+  },
+  {
+   "claim": "Display.size x scaleFactor does not recover the pixel size at fractional scales: 1366x768 at 1.25 gives size 1092x614; at 1.5 gives 910x512.",
+   "evidence": "exp/out/01-screen-1366-sf1.25.log and exp/out/01-screen-1366-sf1.5.log",
+   "how": "executed",
+   "platform": "linux"
+  },
+  {
+   "claim": "On Windows the DIP display layout is rebuilt as a tree from the primary monitor (secondary origins are not physical/scale), scaleFactor includes the accessibility text-scale multiplier, and Display.id is a hash of adapter id + target id that is not stable across restarts.",
+   "evidence": "src/chromium-156/ui/display/win/screen_win.cc L67-L110, L287-L303, L343-L428; ui/display/win/scaling_util.cc L104-L225; ui/display/win/display_info.cc L77-L97",
+   "how": "read-source",
+   "platform": "windows"
+  },
+  {
+   "claim": "On macOS Display.id is the CGDirectDisplayID and Display.bounds is NSScreen.frame flipped to a top-left origin relative to the primary screen, in points. CGEventCreateMouseEvent takes 'the position of the mouse cursor in global coordinates'.",
+   "evidence": "src/chromium-156/ui/display/mac/screen_mac.mm L84-L110, L313; Apple documentation JSON for CGEvent init(mouseEventSource:mouseType:mouseCursorPosition:mouseButton:)",
+   "how": "read-source",
+   "platform": "macos"
+  },
+  {
+   "claim": "The Electron Windows executable is per-monitor DPI aware and asInvoker, so Win32 calls made from the main process use physical pixels.",
+   "evidence": "src/electron-v45.8.2/shell/browser/resources/win/dpi_aware.manifest (<dpiAware>true/pm</dpiAware>); BUILD.gn L1822-L1828 (as_invoker_manifest)",
+   "how": "read-source",
+   "platform": "windows"
+  },
+  {
+   "claim": "SendInput absolute coordinates are normalised 0..65535 over the primary monitor, or over the whole virtual desktop with MOUSEEVENTF_VIRTUALDESK; relative moves are subject to pointer speed/acceleration.",
+   "evidence": "src/msdocs/winuser_ns-winuser-mouseinput.md L112-L140 (MicrosoftDocs/sdk-api)",
+   "how": "read-docs",
+   "platform": "windows"
+  },
+  {
+   "claim": "desktopCapturer display_id equals String(Display.id): on X11 via a RandR mapping, on macOS always, on Windows only when the DXGI capturer is in use (otherwise empty string). On X11 the screen:<n>:0 id is an X atom that changes between sessions.",
+   "evidence": "src/electron-v45.8.2/shell/browser/api/electron_api_desktop_capturer.cc L483-L551; executed: display_id '60' = Display.id 60, ids screen:400:0 on :170 and screen:344:0 on :171 (exp/out/02-capturer.log, 02-capturer-openbox.log)",
+   "how": "executed",
+   "platform": "all"
+  },
+  {
+   "claim": "getSources for one 1080p screen takes about 2 ms with thumbnailSize 0x0, 11-14 ms with 150x150 and 16-20 ms with 1920x1080. Any call that includes 'window' when no capturable window exists takes about 3000 ms and returns [].",
+   "evidence": "exp/02-capturer.js; exp/out/02-capturer.log; timeout constant kDesktopCapturerReadyTimeout = 3 s at electron_api_desktop_capturer.cc L197-L201",
+   "how": "executed",
+   "platform": "linux"
+  },
+  {
+   "claim": "On macOS every desktopCapturer.getSources() first calls CGRequestScreenCaptureAccess(); if access is not granted the promise rejects with the string 'Failed to get sources.'",
+   "evidence": "electron_api_desktop_capturer.cc L360-L365 and L572-L581; src/chromium-156/ui/base/cocoa/permissions_utils.mm L105-L111; lib/browser/api/desktop-capturer.ts L89-L92",
+   "how": "read-source",
+   "platform": "macos"
+  },
+  {
+   "claim": "systemPreferences.getMediaAccessStatus('screen') on macOS returns only 'granted' or 'denied'; askForMediaAccess accepts only microphone/camera; isTrustedAccessibilityClient(prompt) wraps AXIsProcessTrustedWithOptions, whose prompt is asynchronous and does not change the return value.",
+   "evidence": "shell/browser/api/electron_api_system_preferences_mac.mm L570-L574, L652-L690; src/chromium-156/chrome/browser/permissions/system/system_media_capture_permissions_mac.mm L114-L135; Apple doc JSON for AXIsProcessTrustedWithOptions",
+   "how": "read-source",
+   "platform": "macos"
+  },
+  {
+   "claim": "useSystemPicker is experimental and macOS 15+ only; when active the display-media handler is not invoked and a magic source window:-4:<n> is used.",
+   "evidence": "docs/api/session.md L1236-L1246; shell/browser/api/electron_api_desktop_capturer_mac.mm L10-L15; lib/browser/api/session.ts L8-L21 and L45-L55",
+   "how": "read-source",
+   "platform": "macos"
+  },
+  {
+   "claim": "On Wayland sessions capture goes through PipeWire with a delegated source list: getSources() shows the portal picker, resolves with a single source on selection, rejects on dismissal, and has no 3 s deadline.",
+   "evidence": "docs/api/desktop-capturer.md L130-L134; electron_api_desktop_capturer.cc L292-L301, L370-L403, L425-L432; src/chromium-156/content/public/browser/desktop_capture.cc (CanUsePipeWire); native_desktop_media_list.cc L777",
+   "how": "read-source",
+   "platform": "linux"
+  },
+  {
+   "claim": "getDisplayMedia raises a 'display-capture' permission request (details.mediaTypes ['video'] or ['audio','video']) and then calls the display-media handler. callback(null) gives AbortError, a denied permission gives NotAllowedError, no handler gives NotSupportedError. No user gesture is required.",
+   "evidence": "exp/03-displaymedia.js and exp/08-ice-gesture.js; exp/out/03-displaymedia.log, exp/out/08-ice-gesture.log (userActivationBefore false, handler userGesture false, 1 track)",
+   "how": "executed",
+   "platform": "linux"
+  },
+  {
+   "claim": "Legacy getUserMedia with chromeMediaSource:'desktop' still works in 45 for screen ids and win.getMediaSourceId(); it now raises display-capture and rejects WebContents ids.",
+   "evidence": "exp/out/03-displaymedia.log (H_legacy_gum_desktop, I_legacy_gum_own_window); docs/breaking-changes.md L77-L101, L139-L172; shell/browser/web_contents_permission_helper.cc L96-L140",
+   "how": "executed",
+   "platform": "linux"
+  },
+  {
+   "claim": "System-audio 'loopback' is documented as Windows-only in session.md, documented for macOS 13+/14.2+ (needs NSAudioCaptureUsageDescription) in desktop-capturer.md, and implemented for PulseAudio in Chromium 156. Without PulseAudio the track is created but ALSA fails with 'Unknown PCM loopback'.",
+   "evidence": "docs/api/session.md L1227-L1231; docs/api/desktop-capturer.md L136-L170; src/chromium-156/media/audio/pulse/audio_manager_pulse.cc L265-L280; exp/out/03-displaymedia.log",
+   "how": "read-docs",
+   "platform": "all"
+  },
+  {
+   "claim": "Keyboard Lock is supported in Electron 45.8.2 via the 'keyboardLock' permission but only takes effect in HTML fullscreen. With requestFullscreen()+lock(), Alt+Tab, Super+E, Alt+F4, Ctrl+Alt+Left, F11, Ctrl+R/W reach the page; with BrowserWindow.setFullScreen(true)+lock() or windowed they do not.",
+   "evidence": "exp/05-keyboardlock.js, exp/05b-keyboardlock-variants.js; exp/out/05-keyboardlock.log, 05b-keyboardlock-variants.log; src/chromium-156/chrome/browser/ui/exclusive_access/keyboard_lock_controller.cc L193-L205",
+   "how": "executed",
+   "platform": "linux"
+  },
+  {
+   "claim": "With Esc locked, a tap reaches the page; holding Esc 1.0 s keeps fullscreen and holding 2.5 s exits (threshold 1500 ms). lock([codes]) captures only the listed codes.",
+   "evidence": "exp/out/05b-keyboardlock-variants.log (D_holdEscape_1000ms / 2500ms, C_htmlFullscreen_lockList); keyboard_lock_controller.cc L28",
+   "how": "executed",
+   "platform": "linux"
+  },
+  {
+   "claim": "Keyboard Lock mechanism differs per OS: X11 uses XGrabKey on Escape, ContextMenu and modifiers; Windows uses a low-level hook that intercepts modifiers only while fullscreen and focused; macOS creates no keyboard hook at all.",
+   "evidence": "src/chromium-156/ui/ozone/platform/x11/x11_keyboard_hook.cc; ui/events/win/modifier_keyboard_hook_win.cc (header comment); ui/events/mac/keyboard_hook_mac.mm L12-L18",
+   "how": "read-source",
+   "platform": "all"
+  },
+  {
+   "claim": "globalShortcut fires when our window or another app is focused, but does not fire while Keyboard Lock is active (the page receives the keys instead). Registering the same accelerator twice returns false.",
+   "evidence": "exp/06-windows-shortcuts-power.js; exp/out/06-windows-shortcuts-power.log (firedWhileOtherAppFocused 1, firedWhileKeyboardLocked 0)",
+   "how": "executed",
+   "platform": "linux"
+  },
+  {
+   "claim": "The default application menu makes Ctrl+R reload the viewer page; after Menu.setApplicationMenu(null) Ctrl+R, Ctrl+W, F11 and Ctrl+Shift+I do nothing and reach the page.",
+   "evidence": "exp/out/05-keyboardlock.log (p1b_reloadTriggered 1); exp/out/05b-keyboardlock-variants.log (A_reloads 0, A_destroyed false, A_devtools false)",
+   "how": "executed",
+   "platform": "linux"
+  },
+  {
+   "claim": "If setPermissionCheckHandler returns false for 'media', ICE host candidates are mDNS names (<uuid>.local, UDP only); if it returns true or no handler is installed they carry the real IP (UDP and TCP).",
+   "evidence": "exp/08-ice-gesture.js; exp/out/08-ice-gesture.log",
+   "how": "executed",
+   "platform": "linux"
+  },
+  {
+   "claim": "Permission names observed: display-capture, keyboardLock, fullscreen (+ check automatic-fullscreen), pointerLock, clipboard-read, clipboard-sanitized-write, screen-wake-lock, notifications. RTCPeerConnection raises no request, only 'media' checks.",
+   "evidence": "exp/out/03-displaymedia.log, 04-permissions-clipboard-files.log, 05-keyboardlock.log",
+   "how": "executed",
+   "platform": "linux"
+  },
+  {
+   "claim": "The clipboard module in 45 is main-process-only and async: clear, has, read, readText, write, writeText, selection (Linux), with ClipboardItem. Legacy readImage/readHTML/readBuffer/availableFormats are gone; text/uri-list maps to native file lists; there is no change event.",
+   "evidence": "docs/breaking-changes.md L339-L593; docs/api/clipboard.md; docs/api/clipboard-item.md; exp/out/04-permissions-clipboard-files.log (clipboardKeys, clipboardLegacy, afterFileWrite)",
+   "how": "executed",
+   "platform": "all"
+  },
+  {
+   "claim": "Clipboard polling cost on X11 when another process owns the clipboard: readText 0.46 ms, read() types 1.66 ms, has() 1.53 ms, 1 MB getType 9.6 ms. Renderer navigator.clipboard fails with 'Document is not focused' when the window is unfocused.",
+   "evidence": "exp/09-clipboard-poll.js, exp/out/09-clipboard-poll.log; exp/out/08-ice-gesture.log",
+   "how": "executed",
+   "platform": "linux"
+  },
+  {
+   "claim": "Sandboxed preloads in 45 cannot require events/timers/url/fs/path and have no Buffer/setImmediate. Defaults are sandbox:true, contextIsolation:true, nodeIntegration:false, webviewTag:false. File.path is undefined and webUtils.getPathForFile works from a sandboxed preload.",
+   "evidence": "exp/04-permissions-clipboard-files.js + exp/pages/preload-sandboxed.js; exp/out/04-permissions-clipboard-files.log (preloadProbe, lastWebPreferences, file_input); docs/breaking-changes.md L19-L42",
+   "how": "executed",
+   "platform": "linux"
+  },
+  {
+   "claim": "A privileged custom scheme (standard+secure+supportFetchAPI) served by protocol.handle with a CSP header gives a secure context where getDisplayMedia, RTCPeerConnection, navigator.keyboard and the preload bridge work. Node's new URL('app://galmadesk/x').origin is 'null' while WebFrameMain.origin is 'app://galmadesk'; net.fetch(file://) rejects for missing files.",
+   "evidence": "exp/10-custom-protocol.js; exp/out/10-custom-protocol.log (gdm 1920x1080 monitor, nodeUrlOrigin 'null', frameOrigin 'app://galmadesk', traversal 404/403)",
+   "how": "executed",
+   "platform": "linux"
+  },
+  {
+   "claim": "requestSingleInstanceLock is scoped to the userData directory: same dir means the second instance gets false and the first receives 'second-instance' with argv, cwd and additionalData; different --user-data-dir or app.setPath('userData') before the lock means both get the lock.",
+   "evidence": "exp/07-single-instance.js, exp/07-run.sh; exp/out/07-single-instance.log; docs/api/app.md (requestSingleInstanceLock)",
+   "how": "executed",
+   "platform": "linux"
+  },
+  {
+   "claim": "On X11 all alwaysOnTop levels map to _NET_WM_STATE_ABOVE, a focused fullscreen window stacks above an always-on-top window, focusable:false makes the window unmanaged, and setVisibleOnAllWorkspaces sets _NET_WM_DESKTOP=0xFFFFFFFF. Levels are macOS/Windows only; skipTaskbar is macOS/Windows only.",
+   "evidence": "exp/06b-window-states.js, exp/out/06b-window-states.log; exp/out/06-windows-shortcuts-power.log; docs/api/base-window.md; docs/api/structures/base-window-options.md L26-L30",
+   "how": "executed",
+   "platform": "linux"
+  },
+  {
+   "claim": "setContentProtection uses WDA_EXCLUDEFROMCAPTURE on Windows (removed from capture on Windows 10 2004+, black before), NSWindowSharingNone on macOS (Electron's own SCK capture filters the app's protected windows if protected before capture starts), and is a no-op on Linux where our indicator window appears in our own capture.",
+   "evidence": "docs/api/base-window.md L1438-L1462; src/msdocs/winuser_nf-winuser-setwindowdisplayaffinity.md; patches/chromium/feat_filter_out_non-shareable_windows_in_the_current_application_in.patch; shell/browser/native_window_views.cc L1437-L1450; exp/out/06-windows-shortcuts-power.log (pixel [254,2,252])",
+   "how": "read-source",
+   "platform": "all"
+  },
+  {
+   "claim": "SendInput is subject to UIPI: input can only be injected into processes of equal or lower integrity, and neither the return value nor GetLastError reveals a UIPI block.",
+   "evidence": "src/msdocs/winuser_nf-winuser-sendinput.md L87-L95",
+   "how": "read-docs",
+   "platform": "windows"
+  },
+  {
+   "claim": "The UAC dialog and the Ctrl+Alt+Del screen run on the Winlogon desktop, whose ACL admits only a restricted set of accounts such as LocalSystem; window messages only travel within one desktop.",
+   "evidence": "src/msdocs/win32_desktops.md (MicrosoftDocs/win32 desktop-src/winstation/desktops.md)",
+   "how": "read-docs",
+   "platform": "windows"
+  },
+  {
+   "claim": "SendSAS requires a service or a uiAccess=true application (Authenticode-signed and located in Program Files or system32), UAC on for non-services, and a local policy that allows software SAS.",
+   "evidence": "src/msdocs/sas_nf-sas-sendsas.md L61-L77",
+   "how": "read-docs",
+   "platform": "windows"
+  },
+  {
+   "claim": "app.setLoginItemSettings on Windows writes HKCU\\...\\CurrentVersion\\Run (value name defaults to the AppUserModelID) and the StartupApproved key; it is per-user only. On Linux it is a no-op.",
+   "evidence": "src/electron-v45.8.2/shell/browser/browser_win.cc L65-L66, L658-L693; shell/browser/browser_linux.cc L265-L271; exp/out/06-windows-shortcuts-power.log (loginItem)",
+   "how": "read-source",
+   "platform": "windows"
+  },
+  {
+   "claim": "electron-builder 26.18.0 NSIS defaults: oneClick true, perMachine false, allowElevation true, packElevateHelper true; win.requestedExecutionLevel asInvoker. macOS defaults: hardenedRuntime true with allow-jit, allow-unsigned-executable-memory and disable-library-validation entitlements; no automatic ad-hoc signing when no identity is found.",
+   "evidence": "src/app-builder-lib/package/out/targets/nsis/nsisOptions.d.ts; out/options/winOptions.d.ts L41-L45; out/options/macOptions.d.ts L20-L29, L137-L141; templates/entitlements.mac.plist",
+   "how": "read-docs",
+   "platform": "all"
+  },
+  {
+   "claim": "com.apple.developer.persistent-content-capture is a Boolean entitlement (macOS 14.4+) for VNC-style apps that need persistent screen capture and must be requested from Apple.",
+   "evidence": "Apple documentation JSON developer.apple.com/tutorials/data/documentation/bundleresources/entitlements/com.apple.developer.persistent-content-capture.json",
+   "how": "read-docs",
+   "platform": "macos"
+  },
+  {
+   "claim": "Electron 45.8.2 has 9 fuses; stock values: RunAsNode on, EnableCookieEncryption off, EnableNodeOptionsEnvironmentVariable on, EnableNodeCliInspectArguments on, EnableEmbeddedAsarIntegrityValidation off, OnlyLoadAppFromAsar off, LoadBrowserProcessSpecificV8Snapshot off, GrantFileProtocolExtraPrivileges on, WasmTrapHandlers on. ASAR integrity is supported on macOS and Windows only.",
+   "evidence": "npx electron-fuses read --app node_modules/electron/dist/electron (@electron/fuses 2.1.3); docs/tutorial/fuses.md L24-L181; docs/tutorial/asar-integrity.md L12-L15",
+   "how": "executed",
+   "platform": "all"
+  },
+  {
+   "claim": "powerMonitor 'lock-screen'/'unlock-screen' exist on macOS and Windows only; powerSaveBlocker start/stop/isStarted work as an API on Linux without D-Bus (effect not observable). The tray on Linux uses StatusNotifierItem with a GtkStatusIcon fallback.",
+   "evidence": "docs/api/power-monitor.md L64-L70; docs/api/tray.md L37-L50; exp/out/06-windows-shortcuts-power.log (power, misc.tray)",
+   "how": "read-docs",
+   "platform": "all"
+  },
+  {
+   "claim": "app.getPath('downloads') can be the home directory on Linux when XDG user dirs are not configured (returned /root here).",
+   "evidence": "exp/out/04-permissions-clipboard-files.log (paths.downloads '/root')",
+   "how": "executed",
+   "platform": "linux"
+  },
+  {
+   "claim": "safeStorage synchronous methods are deprecated in 45 and scheduled for removal in 46; the electron npm package downloads its binary lazily on first run since 42.",
+   "evidence": "docs/breaking-changes.md L237-L257 and L697-L738; first run printed 'Downloading Electron binary...'",
+   "how": "read-docs",
+   "platform": "all"
+  }
+ ],
+ "pitfalls": [
+  "Nothing was executed on Windows, macOS or Wayland. Every statement about them is from source or docs, or inferred; the coordinate recipes for Windows and macOS must be validated on real mixed-DPI multi-monitor machines.",
+  "Node's `new URL('app://host/x').origin` is the string 'null' for custom schemes: an origin comparison in a permission handler silently denies everything (this broke getDisplayMedia in my first run). Compare protocol + host, or use `frame.origin`.",
+  "A deny-by-default `setPermissionCheckHandler` must still return true for `media` from our origin, or ICE host candidates become mDNS `.local` names (UDP only) and LAN or cross-subnet direct connections degrade.",
+  "The Electron 45 permission name for screen capture is `display-capture`, not `media`; handlers written for older versions block capture.",
+  "getDisplayMedia needs no user gesture in Electron: the display-media handler is the only gate, so it must check `request.frame.origin` and our session state. Calling `callback({})` without video when video was requested throws a TypeError in the main process.",
+  "`desktopCapturer.getSources` with `'window'` in `types` blocks about 3 s and returns [] when no capturable window exists (e.g. bare Xvfb in CI). Use `types:['screen']` with thumbnailSize 0x0.",
+  "`display_id` can be an empty string (Windows when the DXGI capturer is not used, Wayland, all window sources), and X11 `screen:<n>:0` ids change between sessions. Never persist source ids or `Display.id` (the Windows id is not stable across reboots).",
+  "Never compute physical pixels as DIP x scaleFactor: Windows and X11 re-flow the DIP layout of secondary monitors, Windows scaleFactor includes the accessibility text-scale factor, and `Display.size` is rounded (1366x768 at 1.25 gives 1092x614).",
+  "`screen.dipToScreenRect` is Windows-only and `dipToScreenPoint` does not exist on macOS; guard by platform. `systemPreferences.getMediaAccessStatus` is undefined on Linux.",
+  "Keyboard Lock only engages in HTML fullscreen (`element.requestFullscreen()`), not with `BrowserWindow.setFullScreen(true)`. While engaged, `globalShortcut` does not fire on X11, so the leave-control combo must be handled in the renderer. On macOS there is no OS-level hook, so Cmd+Tab and similar stay with the system (from source, untested).",
+  "On X11 `lock()` with no arguments grabs only Escape, ContextMenu and modifier keys; unmodified keys that the desktop grabs (PrintScreen, media keys) are not captured unless listed explicitly.",
+  "The default application menu is active in every window: Ctrl+R reloads and Ctrl+W closes the viewer unless `Menu.setApplicationMenu(null)` is called.",
+  "Sandboxed preloads in 45 cannot `require('events'|'timers'|'url')` and have no `Buffer` or `setImmediate`; the preload must be bundled and use web APIs.",
+  "The `clipboard` API changed completely in 44 (async, ClipboardItem, main process only). Renderer `navigator.clipboard` fails when the window is unfocused. There is no change event, so polling is required; on macOS 15.4+ programmatic pasteboard reads may trigger a privacy alert (inferred from Chromium source, untested).",
+  "Never build a ClipboardItem from peer-supplied MIME keys: `text/uri-list` and `electron application/osclipboard` are capabilities. Allow-list the types.",
+  "macOS: the first `getSources()` both prompts and rejects, with a string rather than an Error. `getMediaAccessStatus('screen')` never returns 'not-determined'. A relaunch is probably needed after granting. Ad-hoc or unsigned builds probably lose TCC grants on every update. Running unpackaged attributes permissions to the terminal or IDE.",
+  "Windows: input into elevated windows is dropped silently (UIPI gives no error), and the UAC prompt, lock screen and Ctrl+Alt+Del screen can be neither captured nor controlled without a LocalSystem service. `SendSAS` needs a service or a signed uiAccess binary in Program Files; a per-user NSIS install cannot host either.",
+  "Windows: do not pass a `guid` to `new Tray()` while the executable is unsigned, because the GUID binds to the exe path and breaks if the path changes. Windows of other apps that use content protection are absent from our capture by design.",
+  "Linux: `setContentProtection` is a no-op, so the indicator window is in the stream. An always-on-top window is stacked below a focused fullscreen window unless created with `focusable:false`. `setLoginItemSettings` is a no-op. The tray may not exist. `app.getPath('downloads')` may be the home directory.",
+  "Wayland: Electron 45 runs native Wayland by default; there are no global coordinates, `getCursorScreenPoint` returns 0,0, every `getSources()` shows the portal picker, and XTest injection does not reach native windows. Treat Wayland as unsupported for control in v1.",
+  "Fuses: disabling RunAsNode makes `child_process.fork` throw (use `utilityProcess`). Disabling EnableNodeCliInspectArguments probably breaks Playwright's Electron launcher, so run E2E against an unfused build. On macOS arm64, flip fuses before signing or pass `resetAdHocDarwinSignature`.",
+  "`net.fetch('file://...')` inside `protocol.handle` rejects for missing files; catch it and return 404. Encoded slashes (`..%2F`) reach the handler verbatim, so a `path.resolve` + prefix check is mandatory.",
+  "Electron tried to contact redirector.gvt1.com and www.google.com during plain test runs (blocked by the proxy here). This was not investigated and matters for a privacy-sensitive product.",
+  "Sources that could not be read: webrtc.googlesource.com (PipeWire/portal, DXGI/WGC internals) and learn.microsoft.com (SmartScreen, UAC policy pages). Statements in those areas are inferred and marked as such in the report."
+ ],
+ "artifacts": [
+  "<spikes>/G-cross-platform/REPORT.md",
+  "<spikes>/G-cross-platform/exp/10-custom-protocol.js",
+  "<spikes>/G-cross-platform/exp/05-keyboardlock.js",
+  "<spikes>/G-cross-platform/exp/05b-keyboardlock-variants.js",
+  "<spikes>/G-cross-platform/exp/03-displaymedia.js",
+  "<spikes>/G-cross-platform/exp/08-ice-gesture.js",
+  "<spikes>/G-cross-platform/exp/04-permissions-clipboard-files.js",
+  "<spikes>/G-cross-platform/exp/pages/preload-sandboxed.js",
+  "<spikes>/G-cross-platform/exp/pages/blank.html",
+  "<spikes>/G-cross-platform/exp/02-capturer.js",
+  "<spikes>/G-cross-platform/exp/01-screen.js",
+  "<spikes>/G-cross-platform/exp/06-windows-shortcuts-power.js",
+  "<spikes>/G-cross-platform/exp/06b-window-states.js",
+  "<spikes>/G-cross-platform/exp/07-single-instance.js",
+  "<spikes>/G-cross-platform/exp/07-run.sh",
+  "<spikes>/G-cross-platform/exp/09-clipboard-poll.js",
+  "<spikes>/G-cross-platform/exp/run.sh",
+  "<spikes>/G-cross-platform/exp/out",
+  "<spikes>/G-cross-platform/tools/crfetch.sh",
+  "<spikes>/G-cross-platform/src/electron-v45.8.2/docs/breaking-changes.md",
+  "<spikes>/G-cross-platform/src/electron-v45.8.2/shell/browser/api/electron_api_desktop_capturer.cc",
+  "<spikes>/G-cross-platform/src/electron-v45.8.2/shell/browser/api/electron_api_screen.cc",
+  "<spikes>/G-cross-platform/src/chromium-156/ui/display/win/screen_win.cc",
+  "<spikes>/G-cross-platform/src/msdocs"
+ ],
+ "openQuestions": [
+  "Windows: which coordinate convention does the chosen native input library use (virtual-desktop pixels or raw 0..65535), and does the recipe in REPORT.md section 2.4 hold on a mixed-DPI two-monitor machine with a monitor left of the primary (negative coordinates)?",
+  "Windows: is `display_id` non-empty on all current Windows 10/11 machines? It needs the DXGI capturer path, and Chromium may select WGC screen capture; the WebRTC side could not be read.",
+  "Windows: is the Electron 45 process Per-Monitor V2 or V1 DPI aware? The manifest says `true/pm`; no `EnableHighDPISupport` call was found in Electron's own sources.",
+  "Windows: what is the default of the software-SAS group policy, and how exactly does SmartScreen treat unsigned or newly signed NSIS installers? learn.microsoft.com was unreachable.",
+  "macOS 15/26: how often does the recurring screen-capture consent appear for programmatic capture, does `com.apple.developer.persistent-content-capture` remove it, and would Apple grant it to this app?",
+  "macOS: is an app relaunch always needed after granting Screen Recording? Is any Info.plist purpose string needed for screen capture? Are the `x-apple.systempreferences:` anchors valid on macOS 13 to 26?",
+  "macOS: does polling the pasteboard from the main process trigger pasteboard-privacy alerts on macOS 15.4+?",
+  "macOS: what does Keyboard Lock actually capture, given Chromium creates no OS keyboard hook there?",
+  "Wayland: does Chromium 156 / WebRTC persist the portal choice (restore token) across calls or restarts? How do Keyboard Lock and unfocused clipboard access behave? Is the RemoteDesktop portal (libei) worth a later phase?",
+  "Can the cursor be excluded from the captured video (`cursor:'never'`) so the viewer draws it locally? Not tested here.",
+  "Does electron-builder 26.18.0 generate the ASAR-integrity header hash for Windows and macOS, and which hook order (afterPack then sign) is right for flipping fuses?",
+  "Does Playwright's Electron launcher work against a build with EnableNodeCliInspectArguments disabled? Assumed not; untested.",
+  "Why does Electron contact redirector.gvt1.com and www.google.com at startup, and which switches or features disable it?",
+  "Since which Electron version is `navigator.keyboard.lock()` honoured? Only relevant if the Electron version is not pinned to 45.x."
+ ]
+}

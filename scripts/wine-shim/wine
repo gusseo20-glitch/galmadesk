@@ -1,0 +1,6 @@
+#!/bin/sh
+# Fake "wine" for building the NSIS target on Linux WITHOUT Wine (opt-in: put this dir first on PATH).
+# electron-builder 26.18 calls `wine <stub-installer.exe>` exactly once per NSIS build, only to make the
+# stub write out its embedded uninstaller. On macOS it already does that step in pure JS
+# (UninstallerReader); this shim reuses that code on Linux. Anything else is refused.
+exec node "$(dirname "$0")/extract-uninstaller.cjs" "$@"

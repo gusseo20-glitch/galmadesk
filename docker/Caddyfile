@@ -1,0 +1,21 @@
+# TLS for the GalmaDesk signaling server. Caddy obtains and renews the certificate of
+# GALMADESK_DOMAIN by itself (ports 80 and 443 must be reachable from the Internet) and proxies
+# WebSocket connections to the server container.
+#
+# "handle" blocks are mutually exclusive, first match wins: only /ws and /health are published.
+{$GALMADESK_DOMAIN} {
+	handle /ws {
+		reverse_proxy server:42562 {
+			# Caddy puts no idle or total timeout on proxied WebSockets (stream_timeout is off by
+			# default); the server pings every 25 s. On a configuration reload, give established
+			# connections up to 5 minutes instead of cutting them at once.
+			stream_close_delay 5m
+		}
+	}
+	handle /health {
+		reverse_proxy server:42562
+	}
+	handle {
+		respond 404
+	}
+}

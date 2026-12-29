@@ -1,0 +1,229 @@
+# electron-builder 26.x configuration for GalmaDesk.
+# Build through scripts/dist.mjs (npm run dist:linux | dist:win | dist:mac | pack | pack:e2e): it puts the
+# target platform's native binaries into node_modules first, runs electron-vite, then electron-builder.
+# How it works, and what has and has not been executed so far: scripts/README.md.
+appId: com.galmadesk.app
+productName: GalmaDesk
+copyright: Copyright (c) 2026 GalmaDesk contributors
+directories:
+  output: release
+  buildResources: build
+
+# What goes into app.asar is declared PER PLATFORM (linux.files / win.files / mac.files) because each
+# platform must drop the other platforms' native binaries. Do NOT combine a top-level `files` with
+# platform lists that only contain "!" patterns: electron-builder then prepends "**/*" and ships the
+# whole project (src, tests, tsconfig...) - verified with 26.18.0.
+# Production dependencies from package.json are added automatically (devDependencies never are).
+
+asar: true
+asarUnpack:
+  # native addons must live on the real filesystem (app.asar.unpacked):
+  #   koffi            JS loader; its .node binary comes from the per-platform package @koromix/koffi-<os>-<arch>
+  #   @jitsi/robotjs   fallback injector; prebuilt binaries for every platform inside prebuilds/
+  - node_modules/koffi/**
+  - node_modules/@koromix/**
+  - node_modules/@jitsi/robotjs/**
+  # tray icons etc. are read by path at runtime
+  - resources/**
+
+# Documents the app opens from the Help / About screens (ARCHITECTURE.md 6.7): copied next to
+# app.asar as <resources>/docs/<file>. A document that does not exist yet is simply not copied;
+# scripts/after-pack.cjs reports which ones are present.
+extraResources:
+  - from: docs
+    to: docs
+    filter:
+      - GUIA-DE-USO.es.md
+      - SEGURIDAD.es.md
+      - SELF-HOSTING.es.md
+  - from: CHANGELOG.md
+    to: docs/CHANGELOG.md
+  - from: THIRD-PARTY-NOTICES.txt
+    to: docs/THIRD-PARTY-NOTICES.txt
+
+# prebuilt N-API binaries only: nothing to compile, never try (also required for cross-builds)
+npmRebuild: false
+nodeGypRebuild: false
+buildDependenciesFromSource: false
+
+# Fails the build when a package lacks its own native binaries or carries another platform's
+# (koffi binary package, robotjs prebuild), or when project sources leak into app.asar.
+afterPack: scripts/after-pack.cjs
+
+# Electron fuses of RELEASE builds (flipped in the binary after packing, before signing).
+# `scripts/dist.mjs --unfused` (npm run pack:e2e) overrides every one of them back to Electron's default
+# and writes to release-e2e/: Playwright can only attach to a build whose inspect fuse is on.
+electronFuses:
+  # ELECTRON_RUN_AS_NODE is ignored: the app binary cannot be used as a plain Node.js
+  runAsNode: false
+  # NODE_OPTIONS / NODE_EXTRA_CA_CERTS are ignored
+  enableNodeOptionsEnvironmentVariable: false
+  # --inspect / --inspect-brk / SIGUSR1 do not open a debugger in the main process
+  enableNodeCliInspectArguments: false
+  # only resources/app.asar is ever loaded as the app (no "app" folder, no default_app.asar)
+  onlyLoadAppFromAsar: true
+  # app.asar is checked against the hash embedded in the binary (enforced by Electron on Windows
+  # and macOS; Linux has no such check and ignores the fuse)
+  enableEmbeddedAsarIntegrityValidation: true
+  # cookies on disk are encrypted with an OS key (the app stores none today; cheap defence in depth)
+  enableCookieEncryption: true
+  # pages are served from app://galmadesk/, never file://, so file:// gets no extra privileges
+  grantFileProtocolExtraPrivileges: false
+
+toolsets:
+  # AppImage runtime 20251108 (static, no libfuse2 needed). The default legacy runtime ("0.0.0")
+  # fails on stock Ubuntu 22.04+/24.04 with "dlopen(): error loading libfuse.so.2".
+  appimage: "1.0.3"
+
+# keep only the UI languages we ship (each locale .pak is ~0.5-1 MB)
+electronLanguages: [en-US, es, es-419]
+
+linux:
+  target:
+    - target: AppImage
+      arch: [x64]
+    - target: deb
+      arch: [x64]
+  # lowercase binary name on Linux only (Windows/macOS keep GalmaDesk.exe / GalmaDesk.app)
+  executableName: galmadesk
+  # writes StartupWMClass + uses package.json "desktopName" so the running window maps to the .desktop entry
+  syncDesktopName: true
+  category: Network
+  icon: build/icons
+  synopsis: Remote desktop
+  description: GalmaDesk is a consent-based remote desktop application.
+  maintainer: GalmaDesk contributors <dev@galmadesk.invalid>
+  vendor: GalmaDesk
+  artifactName: ${productName}-${version}-linux-${arch}.${ext}
+  files:
+    - out/**
+    - resources/**
+    - "!**/*.map"
+    - "!.reference/**"
+    # native addon sources / build files are not needed at runtime (prebuilt binaries only)
+    # (licence files stay: koffi/LICENSE.txt, robotjs/LICENSE.md)
+    - "!node_modules/koffi/{doc,vendor}/**"
+    - "!node_modules/koffi/**/*.{cc,hh,h,c,S,asm,inc,def}"
+    - "!node_modules/koffi/**/CMakeLists.txt"
+    - "!node_modules/koffi/{README.md,CHANGELOG.md}"
+    - "!node_modules/@jitsi/robotjs/{src,test}/**"
+    - "!node_modules/@jitsi/robotjs/{binding.gyp,README.md,CHANGELOG.md}"
+    - "!node_modules/node-addon-api/**"
+    # native binaries: only this platform + arch (scripts/after-pack.cjs enforces it)
+    - "!node_modules/@koromix/!(koffi-linux-${arch})/**"
+    # Electron for Linux is a glibc build: the musl variant of the koffi binary is dead weight
+    - "!node_modules/@koromix/*/musl_*/**"
+    - "!node_modules/@koromix/*/README.md"
+    - "!node_modules/@jitsi/robotjs/prebuilds/!(linux-${arch})/**"
+  desktop:
+    entry:
+      Name: GalmaDesk
+      Comment: Remote desktop
+      Keywords: remote;desktop;support;
+      StartupWMClass: galmadesk
+
+deb:
+  packageName: galmadesk
+  # Debian archive section (the desktop menu category is linux.category)
+  packageCategory: net
+  priority: optional
+  # the input injector dlopen()s libX11 + libXtst through koffi (robotjs links them too)
+  depends:
+    - libgtk-3-0
+    - libnotify4
+    - libnss3
+    - libxss1
+    - libxtst6
+    - libx11-6
+    - xdg-utils
+    - libatspi2.0-0
+    - libuuid1
+    - libsecret-1-0
+
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+    - target: portable
+      arch: [x64]
+  icon: build/icon.ico
+  artifactName: ${productName}-${version}-win-${arch}.${ext}
+  files:
+    - out/**
+    - resources/**
+    - "!**/*.map"
+    - "!.reference/**"
+    # native addon sources / build files are not needed at runtime (prebuilt binaries only)
+    # (licence files stay: koffi/LICENSE.txt, robotjs/LICENSE.md)
+    - "!node_modules/koffi/{doc,vendor}/**"
+    - "!node_modules/koffi/**/*.{cc,hh,h,c,S,asm,inc,def}"
+    - "!node_modules/koffi/**/CMakeLists.txt"
+    - "!node_modules/koffi/{README.md,CHANGELOG.md}"
+    - "!node_modules/@jitsi/robotjs/{src,test}/**"
+    - "!node_modules/@jitsi/robotjs/{binding.gyp,README.md,CHANGELOG.md}"
+    - "!node_modules/node-addon-api/**"
+    # native binaries: only this platform + arch (scripts/after-pack.cjs enforces it).
+    # When cross-building, scripts/ensure-native.mjs fetches @koromix/koffi-win32-<arch> first.
+    - "!node_modules/@koromix/!(koffi-win32-${arch})/**"
+    # import library, only needed to link against koffi
+    - "!node_modules/@koromix/**/*.lib"
+    - "!node_modules/@koromix/*/README.md"
+    - "!node_modules/@jitsi/robotjs/prebuilds/!(win32-${arch})/**"
+
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  shortcutName: GalmaDesk
+  artifactName: ${productName}-Setup-${version}-${arch}.${ext}
+  uninstallDisplayName: GalmaDesk
+
+portable:
+  artifactName: ${productName}-Portable-${version}-${arch}.${ext}
+
+mac:
+  # Two per-arch builds (simplest). A universal build would need `x64ArchFiles` for the prebuilt
+  # .node files (robotjs ships one fat darwin-x64+arm64 binary, koffi one package per arch).
+  target:
+    - target: dmg
+      arch: [arm64, x64]
+    - target: zip
+      arch: [arm64, x64]
+  category: public.app-category.utilities
+  icon: build/icon.icns
+  artifactName: ${productName}-${version}-mac-${arch}.${ext}
+  hardenedRuntime: true
+  gatekeeperAssess: false
+  entitlements: build/entitlements.mac.plist
+  entitlementsInherit: build/entitlements.mac.plist
+  # no Apple Developer ID yet: ad-hoc signature ("-"); set CSC_LINK/CSC_KEY_PASSWORD + remove this to sign for real
+  identity: "-"
+  notarize: false
+  # Screen Recording + Accessibility are TCC permissions WITHOUT an Info.plist purpose string (check them
+  # at runtime: systemPreferences.getMediaAccessStatus('screen') / isTrustedAccessibilityClient).
+  # Audio is out of scope for v1, so no microphone / audio-capture usage strings are declared.
+  files:
+    - out/**
+    - resources/**
+    - "!**/*.map"
+    - "!.reference/**"
+    # native addon sources / build files are not needed at runtime (prebuilt binaries only)
+    # (licence files stay: koffi/LICENSE.txt, robotjs/LICENSE.md)
+    - "!node_modules/koffi/{doc,vendor}/**"
+    - "!node_modules/koffi/**/*.{cc,hh,h,c,S,asm,inc,def}"
+    - "!node_modules/koffi/**/CMakeLists.txt"
+    - "!node_modules/koffi/{README.md,CHANGELOG.md}"
+    - "!node_modules/@jitsi/robotjs/{src,test}/**"
+    - "!node_modules/@jitsi/robotjs/{binding.gyp,README.md,CHANGELOG.md}"
+    - "!node_modules/node-addon-api/**"
+    # native binaries: only this platform + arch (scripts/after-pack.cjs enforces it).
+    # The x64 build on an Apple Silicon runner (or the reverse) needs scripts/ensure-native.mjs.
+    - "!node_modules/@koromix/!(koffi-darwin-${arch})/**"
+    - "!node_modules/@koromix/*/README.md"
+    - "!node_modules/@jitsi/robotjs/prebuilds/!(darwin-*)/**"
+
+dmg:
+  sign: false
+
+publish: null

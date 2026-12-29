@@ -1,0 +1,16 @@
+{
+  "errors.rateLimited": "Too many attempts in a row. Wait a moment and try again.",
+  "errors.tooManySessions": "You have too many sessions open. Close one to start another.",
+  "errors.notAllowed": "That device only accepts connections from the IDs on its allow list.",
+  "errors.declinedRecently": "{name} declined your request a moment ago. Wait a minute before trying again.",
+  "errors.securityCheck": "The security check of the connection failed and the session was closed. If it happens again, do not connect from this network.",
+  "errors.protocol": "The two devices could not understand each other. Check that both run the same version of GalmaDesk.",
+  "errors.serverLost": "The connection to the server was lost before the session was established.",
+  "errors.noResponse": "{name} is not responding. Its connection may be unstable.",
+  "errors.peerQuit": "{name} closed GalmaDesk.",
+  "errors.identityUnreadable": "This device's identity cannot be read. Check the security guide before continuing.",
+  "errors.serverName": "The server does not answer to that address. Use the exact name its administrator gave you.",
+  "errors.notGalmaDesk": "There is no GalmaDesk server at that address.",
+  "errors.waylandHost": "This Linux session runs on Wayland: this device can connect to others, but cannot be controlled yet.",
+  "home.thisDevice.status.replaced": "This ID is in use in another window or on another device."
+}

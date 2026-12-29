@@ -1,0 +1,183 @@
+/* ==========================================================================
+   GalmaDesk design tokens  ·  v0.1
+   --------------------------------------------------------------------------
+   One definition per token: every colour is written as  light-dark(<light>, <dark>)
+   (Chromium 123+, so fine for Electron 45 / Chromium 156).  The theme is selected
+   with `color-scheme`:
+     - default            -> follows the OS (prefers-color-scheme)
+     - <html data-theme="light"> / <html data-theme="dark">  -> forced
+     - any subtree can force a scheme with .gd-scheme-dark / .gd-scheme-light
+       (used by the viewer stage, which is always dark).
+   Contrast ratios (WCAG 2.x) are computed by tools/contrast.mjs -> design/contrast.md
+   Fonts: system stacks only. The app never loads a network font.
+   ========================================================================== */
+
+:root {
+  color-scheme: light dark;
+
+  /* ---- brand ----------------------------------------------------------- */
+  --gd-brand:               light-dark(#0B6F64, #35C2AE); /* filled primary controls            */
+  --gd-brand-hover:         light-dark(#095C53, #55CFBD);
+  --gd-brand-active:        light-dark(#084C45, #74DACB);
+  --gd-on-brand:            light-dark(#FFFFFF, #04201C); /* text / icons on --gd-brand          */
+  --gd-brand-text:          light-dark(#0A655B, #5BD5C2); /* links, selected items, brand icons  */
+  --gd-brand-subtle:        light-dark(#E2F3F0, #12302C); /* tinted backgrounds (selected, info) */
+  --gd-brand-subtle-hover:  light-dark(#D2ECE7, #183B36);
+  --gd-brand-border:        light-dark(#9CD2C9, #24574F);
+
+  /* ---- session accent: "someone is connected" (the amber dot of the logo) */
+  --gd-session:             light-dark(#FFB224, #FFB224); /* amber fill (pills, banners, live bar)   */
+  --gd-on-session:          light-dark(#2B1B00, #2B1B00); /* text / icons on --gd-session            */
+  --gd-session-strong:      light-dark(#A86400, #FFB224); /* dots, outlines and icons on surfaces (>= 3:1) */
+  --gd-session-text:        light-dark(#855000, #FFC55C);
+  --gd-session-subtle:      light-dark(#FFF3D9, #33260A);
+  --gd-session-border:      light-dark(#EBBE63, #6B4E12);
+
+  /* ---- surfaces -------------------------------------------------------- */
+  --gd-bg:                  light-dark(#F3F6F5, #0D1412); /* window canvas                       */
+  --gd-surface-1:           light-dark(#FFFFFF, #141C1A); /* cards, dialogs, toolbars            */
+  --gd-surface-2:           light-dark(#EEF2F1, #1B2523); /* wells, hover rows, input fill       */
+  --gd-surface-3:           light-dark(#E1E8E5, #25312E); /* pressed, neutral selection          */
+  --gd-surface-raised:      light-dark(#FFFFFF, #25312E); /* raised control on a well (selected segment) */
+  --gd-stage:               light-dark(#19211F, #070B0A); /* viewer letterbox behind the remote screen (dark in both themes) */
+  --gd-on-stage:            light-dark(#EEF3F1, #E8EFEC); /* text placed directly on the stage   */
+  --gd-on-stage-muted:      light-dark(#B9C5C1, #A9B6B2);
+  --gd-scrim:               light-dark(rgb(16 33 30 / 0.46), rgb(0 0 0 / 0.62));
+
+  /* ---- text ------------------------------------------------------------ */
+  --gd-text:                light-dark(#10211E, #E8EFEC);
+  --gd-text-muted:          light-dark(#44534F, #B1BEBA); /* secondary text                      */
+  --gd-text-subtle:         light-dark(#5B6A65, #8F9E99); /* captions, placeholders (still AA)   */
+  --gd-text-disabled:       light-dark(#9AA7A3, #5C6B67); /* disabled only (exempt from AA)      */
+
+  /* ---- borders --------------------------------------------------------- */
+  --gd-border:              light-dark(#D4DCD9, #2A3633); /* hairlines, card outlines (decorative) */
+  --gd-border-control:      light-dark(#B3BEBA, #3D4C48); /* outline of labelled buttons (decorative) */
+  --gd-border-strong:       light-dark(#7A8985, #64766F); /* input / switch / checkbox outlines (>= 3:1) */
+
+  /* ---- status ---------------------------------------------------------- */
+  --gd-success:             light-dark(#1B7F45, #45C97F);
+  --gd-on-success:          light-dark(#FFFFFF, #05230F);
+  --gd-success-text:        light-dark(#176C3A, #6BDB9A);
+  --gd-success-subtle:      light-dark(#E3F5E9, #11301E);
+  --gd-success-border:      light-dark(#A4D7B7, #1E5235);
+
+  --gd-warning:             light-dark(#B45309, #F5A524);
+  --gd-on-warning:          light-dark(#FFFFFF, #2A1800);
+  --gd-warning-text:        light-dark(#8A4706, #F7B955);
+  --gd-warning-subtle:      light-dark(#FFF0DD, #33230B);
+  --gd-warning-border:      light-dark(#F0C28A, #6B4A14);
+
+  --gd-danger:              light-dark(#C7352B, #F2685C);
+  --gd-danger-hover:        light-dark(#AD2A21, #F58479);
+  --gd-on-danger:           light-dark(#FFFFFF, #2A0705);
+  --gd-danger-text:         light-dark(#AD2A21, #FF8A7F);
+  --gd-danger-subtle:       light-dark(#FDEBE9, #3A1512);
+  --gd-danger-border:       light-dark(#EFB0AA, #6E2620);
+
+  /* ---- focus ----------------------------------------------------------- */
+  --gd-focus:               light-dark(#0E8A7B, #74E0D0);
+  --gd-focus-width:         2px;
+  --gd-focus-offset:        2px;   /* outline-offset: the gap keeps the ring visible on brand fills */
+
+  /* ---- elevation ------------------------------------------------------- */
+  --gd-shadow-color:        light-dark(rgb(16 33 30 / 0.10), rgb(0 0 0 / 0.45));
+  --gd-shadow-color-strong: light-dark(rgb(16 33 30 / 0.16), rgb(0 0 0 / 0.60));
+  --gd-shadow-sm:           0 1px 2px var(--gd-shadow-color);
+  --gd-shadow-md:           0 1px 2px var(--gd-shadow-color), 0 4px 12px var(--gd-shadow-color);
+  --gd-shadow-lg:           0 2px 6px var(--gd-shadow-color), 0 12px 32px var(--gd-shadow-color-strong);
+  --gd-shadow-xl:           0 4px 12px var(--gd-shadow-color), 0 24px 56px var(--gd-shadow-color-strong);
+
+  /* ---- spacing (4 px base) --------------------------------------------- */
+  --gd-space-0:   0;
+  --gd-space-0-5: 2px;
+  --gd-space-1:   4px;
+  --gd-space-2:   8px;
+  --gd-space-3:   12px;
+  --gd-space-4:   16px;
+  --gd-space-5:   20px;
+  --gd-space-6:   24px;
+  --gd-space-8:   32px;
+  --gd-space-10:  40px;
+  --gd-space-12:  48px;
+  --gd-space-16:  64px;
+
+  /* ---- radii ------------------------------------------------------------ */
+  --gd-radius-xs:   4px;
+  --gd-radius-sm:   6px;
+  --gd-radius-md:   8px;
+  --gd-radius-lg:   12px;
+  --gd-radius-xl:   16px;
+  --gd-radius-full: 999px;
+
+  /* ---- control sizes ---------------------------------------------------- */
+  --gd-control-sm: 28px;
+  --gd-control-md: 36px;
+  --gd-control-lg: 44px;
+  --gd-control-xl: 52px;  /* the remote-ID field and its "Conectar" button */
+
+  /* ---- typography (system stacks only) ---------------------------------- */
+  --gd-font-sans: system-ui, -apple-system, "Segoe UI Variable Text", "Segoe UI", Roboto,
+                  "Helvetica Neue", "Noto Sans", "Liberation Sans", Arial, sans-serif;
+  --gd-font-mono: ui-monospace, "SF Mono", "Cascadia Mono", "Segoe UI Mono", "Roboto Mono",
+                  "JetBrains Mono", "DejaVu Sans Mono", "Liberation Mono", Menlo, Consolas, monospace;
+
+  --gd-font-size-xs:      11px;   --gd-line-xs:      16px;  /* overlines, keycaps            */
+  --gd-font-size-sm:      12px;   --gd-line-sm:      16px;  /* captions, helper text         */
+  --gd-font-size-base:    13px;   --gd-line-base:    20px;  /* secondary text, dense rows    */
+  --gd-font-size-md:      14px;   --gd-line-md:      20px;  /* body, controls                */
+  --gd-font-size-lg:      16px;   --gd-line-lg:      24px;  /* card titles                   */
+  --gd-font-size-xl:      20px;   --gd-line-xl:      28px;  /* page titles                   */
+  --gd-font-size-2xl:     24px;   --gd-line-2xl:     32px;  /* remote-ID input               */
+  --gd-font-size-display: 38px;   --gd-line-display: 44px;  /* this device's ID              */
+
+  --gd-weight-regular:  400;
+  --gd-weight-medium:   500;  /* renders as 400 with classic "Segoe UI": never the only cue */
+  --gd-weight-semibold: 600;
+  --gd-weight-bold:     700;
+
+  --gd-tracking-id:    0.02em;  /* digits of an ID (always with tabular-nums) */
+  --gd-tracking-caps:  0.06em;  /* uppercase overlines                         */
+
+  /* ---- motion ------------------------------------------------------------ */
+  --gd-duration-instant: 80ms;
+  --gd-duration-fast:    120ms;
+  --gd-duration-base:    180ms;
+  --gd-duration-slow:    280ms;
+  --gd-ease-out:         cubic-bezier(0.2, 0.8, 0.2, 1);
+  --gd-ease-in-out:      cubic-bezier(0.4, 0, 0.2, 1);
+  --gd-autohide-delay:   2500ms;  /* viewer toolbar hides after this long without pointer movement */
+
+  /* ---- layers ------------------------------------------------------------ */
+  --gd-z-panel:   20;
+  --gd-z-toolbar: 30;
+  --gd-z-overlay: 40;
+  --gd-z-popover: 50;
+  --gd-z-toast:   60;
+}
+
+/* forced themes (Settings > General > Tema) */
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"]  { color-scheme: dark; }
+
+/* scheme overrides for a subtree */
+.gd-scheme-light { color-scheme: light; }
+.gd-scheme-dark  { color-scheme: dark; }
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --gd-duration-instant: 0ms;
+    --gd-duration-fast:    0ms;
+    --gd-duration-base:    0ms;
+    --gd-duration-slow:    0ms;
+  }
+}
+
+/* Windows high-contrast / forced colours: let the system palette win */
+@media (forced-colors: active) {
+  :root {
+    --gd-focus: Highlight;
+    --gd-border: CanvasText;
+    --gd-border-strong: CanvasText;
+  }
+}

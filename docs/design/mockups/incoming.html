@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="es" data-variant="unknown">
+<head>
+<meta charset="utf-8">
+<title>Solicitud de conexión · GalmaDesk</title>
+<!-- Mockup: incoming-connection dialog. Frameless, always-on-top window, 440 x 540.
+     incoming.html?variant=unknown | known | keychanged   &theme=light | dark
+     Default keyboard focus is on "Rechazar" (the safe choice). Esc = Rechazar. -->
+<script src="assets/mockup.js"></script>
+<link rel="stylesheet" href="../design/tokens.css">
+<link rel="stylesheet" href="../design/ui.css">
+<style>
+  body { background: var(--gd-surface-1); }
+  .win { position: relative; display: flex; flex-direction: column; height: 100vh; border: 1px solid var(--gd-border-strong); }
+  .countdown-bar { position: absolute; left: 0; right: 0; top: 0; height: 3px; background: var(--gd-surface-3); }
+  .countdown-bar i { display: block; height: 100%; width: 73%; background: var(--gd-brand); }
+  .win__head { display: flex; align-items: center; gap: var(--gd-space-2); height: 44px; padding: 3px 8px 0 var(--gd-space-4); -webkit-app-region: drag; flex: none; }
+  .win__head img { width: 18px; height: 18px; }
+  .win__head .btn { -webkit-app-region: no-drag; margin-left: auto; }
+  .win__title { font-size: var(--gd-font-size-base); font-weight: var(--gd-weight-semibold); color: var(--gd-text-muted); }
+
+  .who { display: flex; align-items: center; gap: 14px; padding: 6px var(--gd-space-5) 0; }
+  .who__name { font-size: var(--gd-font-size-xl); line-height: var(--gd-line-xl); font-weight: var(--gd-weight-semibold); letter-spacing: -0.01em; }
+  .who__sub { margin-top: 1px; color: var(--gd-text-muted); font-size: var(--gd-font-size-base); line-height: var(--gd-line-base); }
+  .trust { margin: 12px var(--gd-space-5) 0; }
+  .trust .banner { padding: 8px 12px; }
+  .ask { padding: 14px var(--gd-space-5) 6px; font-weight: var(--gd-weight-semibold); }
+
+  .perms { padding: 0 var(--gd-space-5); }
+  .perm { display: flex; align-items: center; gap: var(--gd-space-3); height: 40px; border-top: 1px solid var(--gd-border); }
+  .perm:first-child { border-top: 0; }
+  .perm .i { color: var(--gd-text-muted); }
+  .perm__label { flex: 1; }
+  .perm[data-off] .perm__label, .perm[data-off] .i { color: var(--gd-text-subtle); }
+  .remember { margin: 6px var(--gd-space-5) 0; padding-top: 10px; border-top: 1px solid var(--gd-border); font-size: var(--gd-font-size-base); color: var(--gd-text-muted); }
+
+  .win__foot { margin-top: auto; padding: 0 var(--gd-space-5) var(--gd-space-5); }
+  .countdown { display: flex; align-items: center; gap: 6px; margin-bottom: 10px; color: var(--gd-text-muted); font-size: var(--gd-font-size-base); }
+  .actions { display: grid; grid-template-columns: 1fr 1fr; gap: var(--gd-space-3); }
+
+  .v-known, .v-unknown, .v-keychanged { display: none; }
+  [data-variant="known"] .v-known, [data-variant="unknown"] .v-unknown, [data-variant="keychanged"] .v-keychanged { display: revert; }
+  [data-variant="known"] .who .v-known, [data-variant="unknown"] .who .v-unknown, [data-variant="keychanged"] .who .v-keychanged { display: block; }
+  [data-variant="known"] .avatar.v-known, [data-variant="unknown"] .avatar.v-unknown, [data-variant="keychanged"] .avatar.v-keychanged { display: inline-flex; }
+  [data-variant="known"] .banner.v-known, [data-variant="unknown"] .banner.v-unknown, [data-variant="keychanged"] .banner.v-keychanged { display: flex; }
+  [data-variant="known"] .btn.v-known, [data-variant="unknown"] .btn.v-unknown, [data-variant="keychanged"] .btn.v-keychanged { display: inline-flex; }
+  [data-variant="keychanged"] .countdown-bar i { background: var(--gd-danger); }
+</style>
+</head>
+<body>
+<div class="win" role="alertdialog" aria-modal="true" aria-labelledby="in-title" aria-describedby="in-desc">
+  <div class="countdown-bar" aria-hidden="true"><i></i></div>
+
+  <header class="win__head">
+    <img src="../brand/logo.svg" alt="">
+    <span class="win__title" id="in-title">Solicitud de conexión</span>
+    <button class="btn btn--ghost btn--icon btn--sm is-muted" aria-label="Rechazar y cerrar"><svg class="i"><use href="#i-x"/></svg></button>
+  </header>
+
+  <section class="who">
+    <span class="avatar avatar--lg avatar--brand v-known"><svg class="i i--24"><use href="#i-laptop"/></svg></span>
+    <span class="avatar avatar--lg v-unknown"><svg class="i i--24"><use href="#i-laptop"/></svg></span>
+    <span class="avatar avatar--lg avatar--danger v-keychanged"><svg class="i i--24"><use href="#i-shield-alert"/></svg></span>
+    <div class="truncate">
+      <!-- known device: the alias YOU gave it. unknown: the ID first, the self-reported name second -->
+      <div class="who__name truncate v-known">Portátil de Andrés</div>
+      <div class="who__sub v-known"><span class="id selectable">218 640 775</span></div>
+      <div class="who__name id v-unknown">218 640 775</div>
+      <div class="who__sub truncate v-unknown">Dice llamarse «PC-Andrés»</div>
+      <div class="who__name truncate v-keychanged">Portátil de Andrés</div>
+      <div class="who__sub v-keychanged"><span class="id selectable">218 640 775</span></div>
+    </div>
+  </section>
+
+  <div class="trust">
+    <div class="banner banner--success v-known"><svg class="i"><use href="#i-shield-check"/></svg><span><b>Equipo conocido.</b> Última conexión: 12 dic, 17:20.</span></div>
+    <div class="banner banner--warning v-unknown"><svg class="i"><use href="#i-alert"/></svg><span><b>Equipo nuevo.</b> Nunca se ha conectado a este equipo. Acepta solo si esperabas esta conexión.</span></div>
+    <div class="banner banner--danger v-keychanged"><svg class="i"><use href="#i-shield-alert"/></svg><span><b>Su clave de identidad ha cambiado.</b> Puede que hayan reinstalado GalmaDesk… o que alguien se haga pasar por este equipo. Confírmalo antes de aceptar.</span></div>
+  </div>
+
+  <p class="ask" id="in-desc">Quiere conectarse a este equipo. Podrá:</p>
+
+  <ul class="perms">
+    <li class="perm"><svg class="i i--18"><use href="#i-eye"/></svg><span class="perm__label">Ver la pantalla</span><button class="switch" role="switch" aria-checked="true" aria-label="Ver la pantalla"></button></li>
+    <li class="perm" data-perm="control"><svg class="i i--18"><use href="#i-pointer"/></svg><span class="perm__label">Controlar ratón y teclado</span><button class="switch" role="switch" aria-checked="true" aria-label="Controlar ratón y teclado"></button></li>
+    <li class="perm" data-perm="clipboard"><svg class="i i--18"><use href="#i-clipboard"/></svg><span class="perm__label">Sincronizar el portapapeles</span><button class="switch" role="switch" aria-checked="true" aria-label="Sincronizar el portapapeles"></button></li>
+    <li class="perm" data-off><svg class="i i--18"><use href="#i-folder"/></svg><span class="perm__label">Transferir archivos</span><button class="switch" role="switch" aria-checked="false" aria-label="Transferir archivos"></button></li>
+    <li class="perm" data-off><svg class="i i--18"><use href="#i-audio"/></svg><span class="perm__label">Escuchar el audio</span><button class="switch" role="switch" aria-checked="false" aria-label="Escuchar el audio"></button></li>
+  </ul>
+
+  <div class="remember v-known"><span class="check" role="checkbox" aria-checked="true" tabindex="0"><span class="check__box"><svg class="i"><use href="#i-check"/></svg></span>Recordar estos permisos para este equipo</span></div>
+  <!-- no "remember" option for a device that has never connected before, nor after a key change -->
+
+  <footer class="win__foot">
+    <div class="countdown" aria-live="off"><svg class="i"><use href="#i-clock"/></svg><span>Se rechazará automáticamente en <b class="num">22 s</b></span></div>
+    <div class="actions">
+      <!-- same positions in every variant: left = Rechazar (default focus), right = Aceptar -->
+      <button class="btn btn--secondary btn--lg is-focus v-known v-unknown">Rechazar</button>
+      <button class="btn btn--primary btn--lg v-known v-unknown">Aceptar</button>
+      <button class="btn btn--danger btn--lg is-focus v-keychanged">Rechazar</button>
+      <button class="btn btn--secondary btn--lg v-keychanged">Aceptar de todos modos</button>
+    </div>
+  </footer>
+</div>
+
+<script src="assets/sprite.js"></script>
+<script>
+  // demo-only: with a changed identity key every permission except "ver" starts switched off
+  if (document.documentElement.dataset.variant === 'keychanged') {
+    document.querySelectorAll('.perm[data-perm]').forEach(function (li) {
+      li.setAttribute('data-off', ''); li.querySelector('.switch').setAttribute('aria-checked', 'false');
+    });
+  }
+</script>
+</body>
+</html>

@@ -1,0 +1,438 @@
+<!doctype html>
+<html lang="es" data-section="general">
+<head>
+<meta charset="utf-8">
+<title>Ajustes · GalmaDesk</title>
+<!-- Mockup: main window, Settings. Content size 960 x 640.
+     settings.html?section=general | seguridad | red | pantalla | acerca   &popover=password   &theme=light | dark -->
+<script src="assets/mockup.js"></script>
+<link rel="stylesheet" href="../design/tokens.css">
+<link rel="stylesheet" href="../design/ui.css">
+<style>
+  .appbar__title { font-size: var(--gd-font-size-lg); font-weight: var(--gd-weight-semibold); }
+  .appbar .btn--back { margin-left: -8px; }
+  .settings { flex: 1; min-height: 0; display: grid; grid-template-columns: 212px minmax(0, 1fr); }
+  .settings__nav { display: flex; flex-direction: column; gap: 2px; padding: var(--gd-space-4) var(--gd-space-3); border-right: 1px solid var(--gd-border); background: var(--gd-surface-1); }
+  .nav-item { display: flex; align-items: center; gap: 10px; height: 36px; padding: 0 12px; border: 0; border-radius: var(--gd-radius-md);
+              background: transparent; color: var(--gd-text-muted); font-size: var(--gd-font-size-md); font-weight: var(--gd-weight-semibold); text-align: left; }
+  .nav-item.is-hover { background: var(--gd-surface-2); color: var(--gd-text); }
+  .nav-item[aria-current="page"] { background: var(--gd-brand-subtle); color: var(--gd-brand-text); }
+  .settings__nav-foot { margin-top: auto; padding: 0 12px 2px; color: var(--gd-text-subtle); font-size: var(--gd-font-size-sm); }
+
+  .settings__pane { min-height: 0; overflow-y: auto; padding: var(--gd-space-4) var(--gd-space-6) var(--gd-space-5); scrollbar-width: thin;
+                    scrollbar-color: var(--gd-border-control) transparent; }
+  .section { display: none; max-width: 680px; }
+  .section__head { margin-bottom: var(--gd-space-3); }
+  .section__head p { margin-top: 2px; color: var(--gd-text-muted); font-size: var(--gd-font-size-base); line-height: var(--gd-line-base); }
+  .group { margin-bottom: 12px; }
+  .group__title { display: flex; align-items: baseline; justify-content: space-between; gap: var(--gd-space-3); margin: 0 2px 6px; }
+  .group__title h3 { font-size: var(--gd-font-size-base); line-height: var(--gd-line-base); font-weight: var(--gd-weight-semibold); color: var(--gd-text-muted); }
+  .group__body > * + * { border-top: 1px solid var(--gd-border); }
+  .setting { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: var(--gd-space-5); min-height: 56px; padding: 10px var(--gd-space-4); }
+  .setting--stack { grid-template-columns: minmax(0, 1fr); row-gap: var(--gd-space-2); }
+  .setting--compact { min-height: 44px; padding-top: 6px; padding-bottom: 6px; }
+  .setting--sub { background: var(--gd-surface-2); }
+  .group__body > .setting--sub:last-child { border-radius: 0 0 var(--gd-radius-lg) var(--gd-radius-lg); }
+  .setting__label { display: flex; align-items: center; gap: 10px; font-weight: var(--gd-weight-semibold); }
+  .setting__label .i { color: var(--gd-text-muted); }
+  .setting__desc { margin-top: 1px; color: var(--gd-text-muted); font-size: var(--gd-font-size-base); line-height: var(--gd-line-base); }
+  .setting__control { display: flex; align-items: center; gap: var(--gd-space-2); }
+  .setting .input { width: 220px; }
+  .inline { display: flex; align-items: center; gap: var(--gd-space-2); }
+  .inline .input { flex: 1; width: auto; }
+
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 4px 0 10px; border-radius: var(--gd-radius-full);
+          background: var(--gd-surface-2); border: 1px solid var(--gd-border); font-size: var(--gd-font-size-base); }
+  .chip .t-subtle { font-size: var(--gd-font-size-sm); }
+  .chip__x { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border: 0; border-radius: 50%; background: transparent; color: var(--gd-text-muted); padding: 0; }
+  .chip__x .i { width: 12px; height: 12px; stroke-width: 2.2; }
+  .chip--add { padding: 0 10px 0 8px; background: transparent; border-style: dashed; border-color: var(--gd-border-strong); color: var(--gd-brand-text); font-weight: var(--gd-weight-semibold); }
+
+  .ice { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; column-gap: var(--gd-space-3); min-height: 38px; padding: 1px 8px 1px var(--gd-space-4); }
+  .ice__url { font-family: var(--gd-font-mono); font-size: var(--gd-font-size-base); }
+  .radio { display: flex; align-items: flex-start; gap: 10px; padding: 5px 0; }
+  .radio .radio__dot { margin-top: 1px; }
+  .radio small { display: block; color: var(--gd-text-muted); font-size: var(--gd-font-size-base); line-height: var(--gd-line-base); }
+
+  .about { display: flex; align-items: center; gap: var(--gd-space-5); padding: var(--gd-space-5); margin-bottom: var(--gd-space-4); }
+  .about__logo { width: 72px; height: 72px; flex: none; }
+  .about__wordmark { display: block; height: 22px; width: 151px; color: var(--gd-text); margin-bottom: 8px; }
+  .about__meta { color: var(--gd-text-muted); font-size: var(--gd-font-size-base); line-height: var(--gd-line-base); }
+  .about__actions { margin-left: auto; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+  .fingerprint { font-family: var(--gd-font-mono); font-size: var(--gd-font-size-base); letter-spacing: 0.04em; }
+  .linkrow { display: flex; align-items: center; justify-content: space-between; min-height: 44px; padding: 0 var(--gd-space-4); font-weight: var(--gd-weight-semibold); }
+  .linkrow .i { color: var(--gd-text-subtle); }
+  .tagline { margin-top: var(--gd-space-4); text-align: center; color: var(--gd-text-subtle); font-size: var(--gd-font-size-sm); }
+
+  [data-section="general"]   #sec-general,
+  [data-section="seguridad"] #sec-seguridad,
+  [data-section="red"]       #sec-red,
+  [data-section="pantalla"]  #sec-pantalla,
+  [data-section="acerca"]    #sec-acerca { display: block; }
+
+  /* modal: unattended-access password */
+  .scrim { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: var(--gd-scrim); z-index: var(--gd-z-overlay); }
+  [data-popover="password"] .scrim { display: flex; }
+  .dialog { width: 440px; padding: var(--gd-space-6); border-radius: var(--gd-radius-xl); background: var(--gd-surface-1); border: 1px solid var(--gd-border); box-shadow: var(--gd-shadow-xl); }
+  .dialog h2 { margin-bottom: 4px; }
+  .dialog > p { color: var(--gd-text-muted); font-size: var(--gd-font-size-base); line-height: var(--gd-line-base); margin-bottom: var(--gd-space-4); }
+  .dialog .field { margin-bottom: var(--gd-space-3); }
+  .dialog .input-group .input { padding-right: 40px; }
+  .strength { display: flex; align-items: center; gap: var(--gd-space-2); margin-top: 2px; }
+  .strength__bars { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; flex: 1; }
+  .strength__bars i { height: 4px; border-radius: 2px; background: var(--gd-surface-3); }
+  .strength__bars i.on { background: var(--gd-success); }
+  .dialog__actions { display: flex; justify-content: flex-end; gap: var(--gd-space-2); margin-top: var(--gd-space-5); }
+</style>
+</head>
+<body class="app">
+
+<header class="appbar">
+  <button class="btn btn--ghost btn--icon btn--back" aria-label="Volver a Inicio"><svg class="i i--18"><use href="#i-arrow-left"/></svg></button>
+  <h1 class="appbar__title">Ajustes</h1>
+  <div class="appbar__spacer"></div>
+  <span class="t-caption t-subtle">Los cambios se guardan automáticamente</span>
+</header>
+
+<div class="settings">
+  <nav class="settings__nav" aria-label="Secciones de ajustes">
+    <button class="nav-item" data-nav="general"><svg class="i i--18"><use href="#i-sliders"/></svg>General</button>
+    <button class="nav-item" data-nav="seguridad"><svg class="i i--18"><use href="#i-shield"/></svg>Seguridad</button>
+    <button class="nav-item" data-nav="red"><svg class="i i--18"><use href="#i-globe"/></svg>Red</button>
+    <button class="nav-item" data-nav="pantalla"><svg class="i i--18"><use href="#i-monitor"/></svg>Pantalla</button>
+    <button class="nav-item" data-nav="acerca"><svg class="i i--18"><use href="#i-info"/></svg>Acerca de</button>
+    <div class="settings__nav-foot">GalmaDesk 0.1.0</div>
+  </nav>
+
+  <main class="settings__pane" data-scroll>
+
+    <!-- ================= GENERAL ================= -->
+    <section class="section" id="sec-general" aria-labelledby="t-general">
+      <div class="section__head">
+        <h2 class="t-page" id="t-general">General</h2>
+        <p>Idioma, aspecto y comportamiento de la aplicación.</p>
+      </div>
+
+      <div class="group">
+        <div class="card group__body">
+          <div class="setting">
+            <div><div class="setting__label">Idioma</div></div>
+            <div class="select" role="combobox" aria-label="Idioma"><span>Español</span><svg class="i"><use href="#i-chevron-down"/></svg></div>
+          </div>
+          <div class="setting">
+            <div><div class="setting__label">Tema</div><div class="setting__desc">«Sistema» sigue el modo claro u oscuro de tu equipo.</div></div>
+            <div class="segmented" role="radiogroup" aria-label="Tema">
+              <button class="segmented__item" role="radio" aria-checked="true">Sistema</button>
+              <button class="segmented__item" role="radio" aria-checked="false">Claro</button>
+              <button class="segmented__item" role="radio" aria-checked="false">Oscuro</button>
+            </div>
+          </div>
+          <div class="setting">
+            <div><div class="setting__label">Nombre del equipo</div><div class="setting__desc">Así te verán los demás cuando te conectes a su equipo.</div></div>
+            <input class="input" value="Portátil-Oficina" aria-label="Nombre del equipo">
+          </div>
+        </div>
+      </div>
+
+      <div class="group">
+        <div class="group__title"><h3>Inicio y ventana</h3></div>
+        <div class="card group__body">
+          <div class="setting">
+            <div><div class="setting__label">Iniciar con el sistema</div><div class="setting__desc">GalmaDesk se abre en segundo plano al iniciar sesión, listo para recibir conexiones.</div></div>
+            <button class="switch" role="switch" aria-checked="true" aria-label="Iniciar con el sistema"></button>
+          </div>
+          <div class="setting">
+            <div><div class="setting__label">Al cerrar la ventana</div><div class="setting__desc">En la bandeja, GalmaDesk sigue disponible para recibir conexiones.</div></div>
+            <div class="select" role="combobox" aria-label="Al cerrar la ventana"><span>Minimizar a la bandeja</span><svg class="i"><use href="#i-chevron-down"/></svg></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= SEGURIDAD ================= -->
+    <section class="section" id="sec-seguridad" aria-labelledby="t-seguridad">
+      <div class="section__head">
+        <h2 class="t-page" id="t-seguridad">Seguridad</h2>
+        <p>Tú decides quién entra en este equipo y qué puede hacer.</p>
+      </div>
+
+      <div class="group">
+        <div class="group__title"><h3>Acceso interactivo</h3></div>
+        <div class="card group__body">
+          <div class="setting">
+            <div><div class="setting__label">Permitir conexiones con mi aceptación</div><div class="setting__desc">Cada solicitud aparece en pantalla y tú la aceptas o la rechazas.</div></div>
+            <button class="switch" role="switch" aria-checked="true" aria-label="Permitir conexiones con mi aceptación"></button>
+          </div>
+          <div class="setting">
+            <div><div class="setting__label">Tiempo para responder</div><div class="setting__desc">Si no contestas, la solicitud se rechaza sola.</div></div>
+            <div class="select" role="combobox" aria-label="Tiempo para responder"><span>30 segundos</span><svg class="i"><use href="#i-chevron-down"/></svg></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="group">
+        <div class="group__title"><h3>Acceso desatendido</h3></div>
+        <div class="card group__body">
+          <div class="setting">
+            <div><div class="setting__label">Permitir acceso con contraseña</div><div class="setting__desc">Quien tenga tu ID y la contraseña podrá conectarse sin que nadie acepte. La contraseña nunca se envía por la red.</div></div>
+            <button class="switch" role="switch" aria-checked="true" aria-label="Permitir acceso con contraseña"></button>
+          </div>
+          <div class="setting setting--sub setting--compact">
+            <div class="setting__label"><svg class="i"><use href="#i-key"/></svg><span>Contraseña definida <span class="t-muted" style="font-weight:400">· cambiada el 14 dic 2026</span></span></div>
+            <div class="setting__control">
+              <button class="btn btn--secondary btn--sm">Cambiar…</button>
+              <button class="btn btn--ghost btn--sm is-danger">Quitar</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="group">
+        <div class="group__title"><h3>Permisos por defecto</h3><span class="t-caption t-subtle">Podrás cambiarlos al aceptar cada conexión</span></div>
+        <div class="card group__body">
+          <div class="setting setting--compact">
+            <div class="setting__label"><svg class="i i--18"><use href="#i-eye"/></svg>Ver la pantalla</div>
+            <button class="switch" role="switch" aria-checked="true" aria-label="Ver la pantalla"></button>
+          </div>
+          <div class="setting setting--compact">
+            <div class="setting__label"><svg class="i i--18"><use href="#i-pointer"/></svg>Controlar ratón y teclado</div>
+            <button class="switch" role="switch" aria-checked="true" aria-label="Controlar ratón y teclado"></button>
+          </div>
+          <div class="setting setting--compact">
+            <div class="setting__label"><svg class="i i--18"><use href="#i-clipboard"/></svg>Sincronizar el portapapeles</div>
+            <button class="switch" role="switch" aria-checked="true" aria-label="Sincronizar el portapapeles"></button>
+          </div>
+          <div class="setting setting--compact">
+            <div class="setting__label"><svg class="i i--18"><use href="#i-folder"/></svg>Transferir archivos</div>
+            <button class="switch" role="switch" aria-checked="false" aria-label="Transferir archivos"></button>
+          </div>
+          <div class="setting setting--compact">
+            <div class="setting__label"><svg class="i i--18"><use href="#i-audio"/></svg>Escuchar el audio</div>
+            <button class="switch" role="switch" aria-checked="false" aria-label="Escuchar el audio"></button>
+          </div>
+        </div>
+      </div>
+
+      <div class="group">
+        <div class="group__title"><h3>IDs permitidos y bloqueados</h3></div>
+        <div class="card group__body">
+          <div class="setting setting--stack">
+            <div><div class="setting__label">Solo permitir estos IDs</div><div class="setting__desc">Si añades alguno, el resto de equipos no podrá solicitar conexión.</div></div>
+            <div class="chips">
+              <span class="chip"><span class="id">731 204 968</span><span class="t-subtle">Mamá · salón</span><button class="chip__x" aria-label="Quitar 731 204 968"><svg class="i"><use href="#i-x"/></svg></button></span>
+              <span class="chip"><span class="id">905 117 362</span><span class="t-subtle">Servidor del taller</span><button class="chip__x" aria-label="Quitar 905 117 362"><svg class="i"><use href="#i-x"/></svg></button></span>
+              <button class="chip chip--add"><svg class="i i--14"><use href="#i-plus"/></svg>Añadir ID</button>
+            </div>
+          </div>
+          <div class="setting setting--stack">
+            <div><div class="setting__label">IDs bloqueados</div><div class="setting__desc">Sus solicitudes se rechazan automáticamente, sin avisarte.</div></div>
+            <div class="chips">
+              <span class="chip"><span class="id">144 870 236</span><button class="chip__x" aria-label="Quitar 144 870 236"><svg class="i"><use href="#i-x"/></svg></button></span>
+              <button class="chip chip--add"><svg class="i i--14"><use href="#i-plus"/></svg>Añadir ID</button>
+            </div>
+          </div>
+          <div class="setting">
+            <div><div class="setting__label">Equipos recordados</div><div class="setting__desc">GalmaDesk recuerda la clave de identidad de cada equipo y te avisa si cambia.</div></div>
+            <button class="btn btn--secondary btn--sm">Gestionar (6)</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= RED ================= -->
+    <section class="section" id="sec-red" aria-labelledby="t-red">
+      <div class="section__head">
+        <h2 class="t-page" id="t-red">Red</h2>
+        <p>Servidores que ayudan a que dos equipos se encuentren. Ninguno puede ver tu pantalla.</p>
+      </div>
+
+      <div class="group">
+        <div class="group__title"><h3>Servidor de señalización</h3><span class="badge badge--success"><span class="dot dot--online"></span>Conectado · 38 ms</span></div>
+        <div class="card group__body">
+          <div class="setting setting--stack">
+            <label class="setting__label" for="server-url">URL del servidor</label>
+            <div class="inline">
+              <input class="input mono" id="server-url" value="wss://rdv.galmadesk.example" spellcheck="false">
+              <button class="btn btn--secondary">Probar conexión</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="group">
+        <div class="group__title"><h3>Servidores ICE (STUN y TURN)</h3></div>
+        <div class="card group__body">
+          <div class="ice">
+            <span class="ice__url truncate">stun:stun.galmadesk.example:3478</span>
+            <span class="badge">STUN</span>
+            <span class="inline"><button class="btn btn--ghost btn--icon btn--sm is-muted" aria-label="Quitar servidor"><svg class="i"><use href="#i-trash"/></svg></button></span>
+          </div>
+          <div class="ice">
+            <span class="ice__url truncate">turn:turn.galmadesk.example:3478</span>
+            <span class="badge"><svg class="i"><use href="#i-key"/></svg>TURN · con credenciales</span>
+            <span class="inline"><button class="btn btn--ghost btn--icon btn--sm is-muted" aria-label="Quitar servidor"><svg class="i"><use href="#i-trash"/></svg></button></span>
+          </div>
+          <div class="ice">
+            <button class="btn btn--link t-small" style="justify-self:start"><svg class="i"><use href="#i-plus"/></svg>Añadir servidor</button>
+          </div>
+          <div class="setting">
+            <div><div class="setting__label">Usar siempre retransmisión (TURN)</div><div class="setting__desc">Oculta tu dirección IP al otro equipo. La conexión puede ir más lenta.</div></div>
+            <button class="switch" role="switch" aria-checked="false" aria-label="Usar siempre retransmisión (TURN)"></button>
+          </div>
+        </div>
+      </div>
+
+      <div class="group">
+        <div class="group__title"><h3>Servidor local integrado</h3></div>
+        <div class="card group__body">
+          <div class="setting">
+            <div><div class="setting__label">Activar el servidor en este equipo</div><div class="setting__desc">Para conectar equipos de tu red local sin depender de un servidor externo.</div></div>
+            <button class="switch" role="switch" aria-checked="true" aria-label="Activar el servidor en este equipo"></button>
+          </div>
+          <div class="setting setting--sub setting--compact">
+            <div class="setting__label" style="font-weight:400"><span class="t-muted">Dirección para los demás equipos</span><span class="mono selectable">ws://192.168.1.34:8477</span></div>
+            <div class="setting__control">
+              <button class="btn btn--secondary btn--sm"><svg class="i"><use href="#i-copy"/></svg>Copiar</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= PANTALLA ================= -->
+    <section class="section" id="sec-pantalla" aria-labelledby="t-pantalla">
+      <div class="section__head">
+        <h2 class="t-page" id="t-pantalla">Pantalla</h2>
+        <p>Cómo se ve el equipo remoto. Puedes cambiarlo durante cada sesión.</p>
+      </div>
+
+      <div class="group">
+        <div class="group__title"><h3>Imagen</h3></div>
+        <div class="card group__body">
+          <div class="setting">
+            <div><div class="setting__label">Calidad por defecto</div><div class="setting__desc">«Automática» se adapta a la velocidad de la conexión.</div></div>
+            <div class="select" role="combobox" aria-label="Calidad por defecto"><span>Automática</span><svg class="i"><use href="#i-chevron-down"/></svg></div>
+          </div>
+          <div class="setting">
+            <div><div class="setting__label">Códec de vídeo</div><div class="setting__desc">«Automático» elige el mejor que admitan los dos equipos.</div></div>
+            <div class="select" role="combobox" aria-label="Códec de vídeo"><span>Automático</span><svg class="i"><use href="#i-chevron-down"/></svg></div>
+          </div>
+          <div class="setting">
+            <div><div class="setting__label">Fotogramas por segundo</div></div>
+            <div class="segmented" role="radiogroup" aria-label="Fotogramas por segundo">
+              <button class="segmented__item" role="radio" aria-checked="false">15</button>
+              <button class="segmented__item" role="radio" aria-checked="true">30</button>
+              <button class="segmented__item" role="radio" aria-checked="false">60</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="group">
+        <div class="group__title"><h3>Vista</h3></div>
+        <div class="card group__body">
+          <div class="setting">
+            <div><div class="setting__label">Ajuste de tamaño</div></div>
+            <div class="select" role="combobox" aria-label="Ajuste de tamaño"><span>Ajustar a la ventana</span><svg class="i"><use href="#i-chevron-down"/></svg></div>
+          </div>
+          <div class="setting">
+            <div><div class="setting__label">Cursor remoto</div><div class="setting__desc">El cursor local responde antes con conexiones lentas.</div></div>
+            <div class="select" role="combobox" aria-label="Cursor remoto"><span>Mostrar el cursor remoto</span><svg class="i"><use href="#i-chevron-down"/></svg></div>
+          </div>
+          <div class="setting">
+            <div><div class="setting__label">Abrir las sesiones a pantalla completa</div></div>
+            <button class="switch" role="switch" aria-checked="false" aria-label="Abrir las sesiones a pantalla completa"></button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= ACERCA DE ================= -->
+    <section class="section" id="sec-acerca" aria-labelledby="t-acerca">
+      <div class="section__head">
+        <h2 class="t-page" id="t-acerca">Acerca de</h2>
+      </div>
+
+      <div class="card about">
+        <img class="about__logo" src="../brand/logo.svg" alt="">
+        <div>
+          <svg class="about__wordmark" role="img" aria-label="GalmaDesk"><use href="#gd-wordmark"/></svg>
+          <div class="about__meta">Versión 0.1.0 (beta) · 64 bits</div>
+          <div class="about__meta">Electron 45.8.2 · Chromium 156 · Node 24</div>
+        </div>
+        <div class="about__actions">
+          <button class="btn btn--secondary"><svg class="i"><use href="#i-refresh"/></svg>Buscar actualizaciones</button>
+          <span class="t-caption t-success inline"><svg class="i i--14"><use href="#i-check"/></svg>Tienes la última versión</span>
+        </div>
+      </div>
+
+      <div class="group">
+        <div class="group__title"><h3>Identidad de este equipo</h3></div>
+        <div class="card group__body">
+          <div class="setting">
+            <div><div class="setting__label">ID</div></div>
+            <span class="id t-strong selectable">482 913 057</span>
+          </div>
+          <div class="setting">
+            <div><div class="setting__label">Huella de la clave</div><div class="setting__desc">Sirve para comprobar que quien se conecta es realmente este equipo.</div></div>
+            <div class="setting__control">
+              <span class="fingerprint selectable">7Q4M K2XD 9FWB 3TPA</span>
+              <button class="btn btn--ghost btn--icon btn--sm is-muted" aria-label="Copiar huella"><svg class="i"><use href="#i-copy"/></svg></button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="group">
+        <div class="card group__body">
+          <a class="linkrow" href="#"><span>Licencias de código abierto</span><svg class="i"><use href="#i-chevron-right"/></svg></a>
+          <a class="linkrow" href="#"><span>Novedades de esta versión</span><svg class="i"><use href="#i-chevron-right"/></svg></a>
+          <a class="linkrow" href="#"><span>Abrir la carpeta de registros</span><svg class="i"><use href="#i-external"/></svg></a>
+        </div>
+      </div>
+      <p class="tagline">Ayuda a distancia, siempre con tu permiso.</p>
+    </section>
+  </main>
+</div>
+
+<!-- ===== modal: contraseña de acceso desatendido ===== -->
+<div class="scrim">
+  <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="pw-title">
+    <h2 class="t-title" id="pw-title">Contraseña de acceso desatendido</h2>
+    <p>Con tu ID y esta contraseña se podrá entrar en este equipo sin que nadie acepte. Elige una que no uses en ningún otro sitio.</p>
+    <div class="field">
+      <label class="field__label" for="pw1">Contraseña nueva</label>
+      <div class="input-group">
+        <input class="input is-focus" id="pw1" type="password" value="correcto-caballo-grapa">
+        <span class="input-group__end"><button class="btn btn--ghost btn--icon btn--sm is-muted" aria-label="Mostrar contraseña"><svg class="i"><use href="#i-eye"/></svg></button></span>
+      </div>
+      <div class="strength" aria-live="polite">
+        <span class="strength__bars"><i class="on"></i><i class="on"></i><i class="on"></i><i></i></span>
+        <span class="t-caption t-success t-strong">Buena</span>
+        <span class="t-caption t-subtle">· mínimo 10 caracteres</span>
+      </div>
+    </div>
+    <div class="field">
+      <label class="field__label" for="pw2">Repite la contraseña</label>
+      <input class="input" id="pw2" type="password" value="correcto-caballo-grapa">
+    </div>
+    <div class="banner banner--brand">
+      <svg class="i"><use href="#i-lock"/></svg>
+      <span>La contraseña no se guarda ni se envía tal cual: este equipo solo conserva un verificador.</span>
+    </div>
+    <div class="dialog__actions">
+      <button class="btn btn--secondary">Cancelar</button>
+      <button class="btn btn--primary">Guardar contraseña</button>
+    </div>
+  </div>
+</div>
+
+<script src="assets/sprite.js"></script>
+<script>
+  // demo-only: mark the current section in the nav
+  var cur = document.documentElement.dataset.section;
+  document.querySelectorAll('.nav-item').forEach(function (b) { if (b.dataset.nav === cur) b.setAttribute('aria-current', 'page'); });
+</script>
+</body>
+</html>

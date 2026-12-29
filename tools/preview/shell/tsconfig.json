@@ -1,0 +1,12 @@
+{
+  "extends": "../../../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2024", "DOM", "DOM.Iterable"],
+    "types": ["vite/client"],
+    "jsx": "react-jsx",
+    "composite": false,
+    "incremental": false,
+    "paths": { "@shared/*": ["../../../src/shared/*"] }
+  },
+  "include": ["./*.ts", "./*.tsx", "../../../src/renderer/shared/bridge.d.ts", "../../../src/renderer/env.d.ts"]
+}

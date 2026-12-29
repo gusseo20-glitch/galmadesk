@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>GalmaDesk</title>
+<!-- Mockup: main window, Home. Content size 960 x 640.
+     States: home.html?state=default | copied | empty | offline | notfound   Theme: &theme=light | dark -->
+<script src="assets/mockup.js"></script>
+<link rel="stylesheet" href="../design/tokens.css">
+<link rel="stylesheet" href="../design/ui.css">
+<style>
+  .home { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: var(--gd-space-4); padding: var(--gd-space-5); }
+  .home__top { display: grid; grid-template-columns: 1fr 1fr; gap: var(--gd-space-4); flex: none; }
+  .panel { display: flex; flex-direction: column; padding: var(--gd-space-5) var(--gd-space-5) 0; min-width: 0; }
+  .panel__head { display: flex; align-items: center; justify-content: space-between; gap: var(--gd-space-3); height: 24px; }
+  .panel__body { flex: 1; padding: var(--gd-space-3) 0 var(--gd-space-4); }
+  .panel__foot { display: flex; align-items: center; justify-content: space-between; gap: var(--gd-space-3);
+                 height: 44px; border-top: 1px solid var(--gd-border); font-size: var(--gd-font-size-base); }
+  .panel__title { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+  .device-name { color: var(--gd-text-subtle); font-size: var(--gd-font-size-base); }
+
+  /* this device */
+  .my-id { display: flex; align-items: center; gap: var(--gd-space-4); height: 52px; }
+  .my-id__value { font-size: var(--gd-font-size-display); line-height: var(--gd-line-display); font-weight: var(--gd-weight-semibold);
+                  letter-spacing: 0.01em; word-spacing: 0.12em; }
+  .my-id__hint { margin-top: var(--gd-space-2); color: var(--gd-text-muted); font-size: var(--gd-font-size-base); line-height: var(--gd-line-base); max-width: 44ch; }
+  .status { display: inline-flex; align-items: center; gap: var(--gd-space-2); min-width: 0; }
+
+  /* connect */
+  .connect-row { display: flex; gap: var(--gd-space-2); margin-top: 6px; }
+  .id-input { position: relative; flex: 1; min-width: 0; }
+  .id-input .input { height: var(--gd-control-xl); padding: 0 44px 0 16px; border-radius: var(--gd-radius-lg);
+                     font-size: var(--gd-font-size-2xl); font-weight: var(--gd-weight-semibold); font-variant-numeric: tabular-nums;
+                     letter-spacing: 0.01em; word-spacing: 0.1em; }
+  .id-input .input::placeholder { font-weight: var(--gd-weight-regular); color: var(--gd-text-disabled); }
+  .id-input__paste { position: absolute; right: 8px; top: 12px; }
+  .connect-hint { margin-top: var(--gd-space-2); color: var(--gd-text-muted); font-size: var(--gd-font-size-base); line-height: var(--gd-line-base); }
+  .connect .field__error { display: none; margin-top: var(--gd-space-2); }
+  .shortcut { display: inline-flex; align-items: center; gap: 5px; color: var(--gd-text-muted); }
+
+  /* recents */
+  .recents { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+  .recents__head { display: flex; align-items: center; gap: var(--gd-space-3); flex: none; height: 52px; padding: 0 var(--gd-space-3) 0 var(--gd-space-3);
+                   border-bottom: 1px solid var(--gd-border); }
+  .recents__head .input-group { width: 220px; margin-left: auto; }
+  .recents__list { flex: 1; min-height: 0; overflow: hidden; padding: 4px 6px; }
+  .row { display: grid; grid-template-columns: 36px minmax(0, 1fr) 150px auto; align-items: center; column-gap: var(--gd-space-3);
+         height: 54px; padding: 0 10px 0 10px; border-radius: var(--gd-radius-md); }
+  .row.is-hover { background: var(--gd-surface-2); }
+  .row.is-hover .avatar { background: var(--gd-surface-3); }
+  .row.is-hover .avatar .dot { border-color: var(--gd-surface-2); }
+  .row__name { display: flex; align-items: center; gap: var(--gd-space-2); font-weight: var(--gd-weight-semibold); min-width: 0; }
+  .row__meta { display: flex; align-items: center; gap: 6px; color: var(--gd-text-subtle); font-size: var(--gd-font-size-sm); line-height: var(--gd-line-sm); margin-top: 2px; }
+  .row__when { color: var(--gd-text-muted); font-size: var(--gd-font-size-base); }
+  .row__actions { display: flex; align-items: center; gap: 2px; }
+  .row__connect { margin-right: 4px; color: var(--gd-brand-text); }
+  .row.is-hover .row__connect { background: var(--gd-brand); color: var(--gd-on-brand); }
+  .star { color: var(--gd-text-subtle); }
+  .star[aria-pressed="true"] { color: var(--gd-session-strong); }
+  .sep { color: var(--gd-border-strong); }
+
+  .empty { display: none; flex: 1; flex-direction: column; align-items: center; justify-content: center; gap: 6px; text-align: center; padding: var(--gd-space-5); }
+  .empty .avatar { margin-bottom: var(--gd-space-2); }
+  .empty p { max-width: 46ch; color: var(--gd-text-muted); font-size: var(--gd-font-size-base); line-height: var(--gd-line-base); }
+
+  .toast-layer { position: absolute; left: 0; right: 0; bottom: 20px; display: none; justify-content: center; pointer-events: none; z-index: var(--gd-z-toast); }
+  .copy-done, .status--offline, .foot-retry { display: none; }
+
+  /* ---- states ---- */
+  [data-state="copied"] .toast-layer { display: flex; }
+  [data-state="copied"] .copy-idle { display: none; }
+  [data-state="copied"] .copy-done { display: inline-flex; }
+
+  [data-state="empty"] .recents__list, [data-state="empty"] .recents__head .input-group { display: none; }
+  [data-state="empty"] .empty { display: flex; }
+
+  [data-state="offline"] .status--online { display: none; }
+  [data-state="offline"] .status--offline { display: inline-flex; }
+  [data-state="offline"] .my-id__value { color: var(--gd-text-subtle); }
+  [data-state="offline"] .foot-unattended { display: none; }
+  [data-state="offline"] .foot-retry { display: inline-flex; }
+  [data-state="offline"] .connect-hint, [data-state="notfound"] .connect-hint { display: none; }
+  [data-state="offline"] .connect .err-offline, [data-state="notfound"] .connect .err-notfound { display: flex; }
+  [data-state="offline"] .row .dot--online { background: var(--gd-surface-1); box-shadow: inset 0 0 0 1.5px var(--gd-border-strong); }
+  [data-state="offline"] .row .state-online { display: none; }
+  .state-unknown { display: none; }
+  [data-state="offline"] .row__connect, [data-state="offline"] .row.is-hover .row__connect { background: transparent; color: var(--gd-text-disabled); }
+  [data-state="offline"] .row .state-unknown { display: inline; }
+</style>
+</head>
+<body class="app">
+
+<header class="appbar">
+  <div class="appbar__brand">
+    <img class="appbar__logo" src="../brand/logo.svg" alt="">
+    <svg class="appbar__wordmark" role="img" aria-label="GalmaDesk"><use href="#gd-wordmark"/></svg>
+  </div>
+  <div class="appbar__spacer"></div>
+  <button class="btn btn--ghost btn--sm is-muted" aria-label="Ayuda"><svg class="i"><use href="#i-help"/></svg>Ayuda</button>
+  <button class="btn btn--ghost btn--sm is-muted"><svg class="i"><use href="#i-settings"/></svg>Ajustes</button>
+</header>
+
+<main class="home">
+  <div class="home__top">
+
+    <!-- ===== Este equipo ===== -->
+    <section class="card panel this-device" aria-labelledby="h-this">
+      <div class="panel__head">
+        <div class="panel__title">
+          <h2 class="t-title" id="h-this">Este equipo</h2>
+          <span class="device-name truncate" title="Nombre de este equipo">Portátil-Oficina</span>
+        </div>
+        <span class="badge badge--success status--online"><span class="dot dot--online"></span>En línea</span>
+        <span class="badge badge--warning status--offline"><svg class="i"><use href="#i-alert"/></svg>Sin conexión</span>
+      </div>
+      <div class="panel__body">
+        <div class="my-id">
+          <span class="my-id__value id selectable" aria-label="Tu ID: 482 913 057">482 913 057</span>
+          <button class="btn btn--secondary copy-idle"><svg class="i"><use href="#i-copy"/></svg>Copiar</button>
+          <button class="btn btn--secondary copy-done is-success"><svg class="i"><use href="#i-check"/></svg>Copiado</button>
+        </div>
+        <p class="my-id__hint">Comparte este ID con quien vaya a ayudarte. Nadie podrá entrar sin que tú lo aceptes.</p>
+      </div>
+      <div class="panel__foot">
+        <span class="status foot-unattended t-muted"><svg class="i"><use href="#i-key"/></svg><span class="truncate">Acceso desatendido: desactivado</span></span>
+        <button class="btn btn--link t-small foot-unattended">Configurar contraseña</button>
+        <span class="status foot-retry t-muted"><span class="truncate">Reintentando en 8 s…</span></span>
+        <button class="btn btn--secondary btn--sm foot-retry"><svg class="i"><use href="#i-refresh"/></svg>Reintentar</button>
+      </div>
+    </section>
+
+    <!-- ===== Controlar otro equipo ===== -->
+    <section class="card panel connect" aria-labelledby="h-connect">
+      <div class="panel__head">
+        <h2 class="t-title" id="h-connect">Controlar otro equipo</h2>
+      </div>
+      <div class="panel__body">
+        <label class="field__label" for="remote-id">ID del equipo remoto</label>
+        <div class="connect-row">
+          <div class="id-input">
+            <input class="input" id="remote-id" inputmode="numeric" autocomplete="off" spellcheck="false" placeholder="123 456 789" value="731 204 968" aria-describedby="connect-hint">
+            <button class="btn btn--ghost btn--icon btn--sm is-muted id-input__paste" aria-label="Pegar ID del portapapeles" title="Pegar"><svg class="i"><use href="#i-clipboard"/></svg></button>
+          </div>
+          <button class="btn btn--primary btn--xl" id="connect-btn">Conectar<svg class="i i--18"><use href="#i-arrow-right"/></svg></button>
+        </div>
+        <p class="connect-hint" id="connect-hint">Escribe el ID de 9 dígitos que te han dado. La otra persona tendrá que aceptar la conexión.</p>
+        <p class="field__error err-notfound" role="alert"><svg class="i"><use href="#i-alert"/></svg><span>No encontramos ningún equipo con ese ID. Revisa los dígitos e inténtalo de nuevo.</span></p>
+        <p class="field__error err-offline" role="alert"><svg class="i"><use href="#i-alert"/></svg><span>No se puede conectar ahora: este equipo no tiene conexión con el servidor.</span></p>
+      </div>
+      <div class="panel__foot">
+        <span class="shortcut"><span class="kbd">Ctrl</span><span class="kbd">V</span><span>pega un ID</span></span>
+        <span class="shortcut"><span class="kbd">Intro</span><span>conecta</span></span>
+      </div>
+    </section>
+  </div>
+
+  <!-- ===== Recientes / favoritos ===== -->
+  <section class="card recents" aria-label="Sesiones recientes y favoritos">
+    <div class="recents__head">
+      <div class="segmented" role="tablist">
+        <button class="segmented__item" role="tab" aria-selected="true">Recientes</button>
+        <button class="segmented__item" role="tab" aria-selected="false"><svg class="i i--14"><use href="#i-star"/></svg>Favoritos</button>
+      </div>
+      <div class="input-group">
+        <svg class="i"><use href="#i-search"/></svg>
+        <input class="input input--sm" placeholder="Buscar por alias o ID" aria-label="Buscar por alias o ID">
+      </div>
+    </div>
+
+    <ul class="recents__list">
+      <li class="row is-hover">
+        <span class="avatar"><svg class="i i--18"><use href="#i-monitor"/></svg><span class="dot dot--online"></span></span>
+        <div class="truncate">
+          <div class="row__name"><span class="truncate">Mamá · salón</span></div>
+          <div class="row__meta"><span class="id">731 204 968</span><span class="sep">·</span><span class="state-online t-success">En línea</span><span class="state-unknown">Estado desconocido</span></div>
+        </div>
+        <span class="row__when">Hoy, 10:42</span>
+        <div class="row__actions">
+          <button class="btn btn--ghost btn--sm row__connect">Conectar</button>
+          <button class="btn btn--ghost btn--icon btn--sm star" aria-pressed="true" aria-label="Quitar de favoritos"><svg class="i"><use href="#i-star-filled"/></svg></button>
+          <button class="btn btn--ghost btn--icon btn--sm is-muted" aria-label="Más acciones"><svg class="i"><use href="#i-more"/></svg></button>
+        </div>
+      </li>
+      <li class="row">
+        <span class="avatar"><svg class="i i--18"><use href="#i-server"/></svg><span class="dot dot--online"></span></span>
+        <div class="truncate">
+          <div class="row__name"><span class="truncate">Servidor del taller</span><span class="badge badge--brand"><svg class="i"><use href="#i-key"/></svg>Desatendido</span></div>
+          <div class="row__meta"><span class="id">905 117 362</span><span class="sep">·</span><span class="state-online t-success">En línea</span><span class="state-unknown">Estado desconocido</span></div>
+        </div>
+        <span class="row__when">Ayer, 18:05</span>
+        <div class="row__actions">
+          <button class="btn btn--ghost btn--sm row__connect">Conectar</button>
+          <button class="btn btn--ghost btn--icon btn--sm star" aria-pressed="true" aria-label="Quitar de favoritos"><svg class="i"><use href="#i-star-filled"/></svg></button>
+          <button class="btn btn--ghost btn--icon btn--sm is-muted" aria-label="Más acciones"><svg class="i"><use href="#i-more"/></svg></button>
+        </div>
+      </li>
+      <li class="row">
+        <span class="avatar"><svg class="i i--18"><use href="#i-laptop"/></svg><span class="dot dot--offline"></span></span>
+        <div class="truncate">
+          <div class="row__name"><span class="truncate">Portátil de Andrés</span></div>
+          <div class="row__meta"><span class="id">218 640 775</span><span class="sep">·</span><span>Desconectado</span></div>
+        </div>
+        <span class="row__when">12 dic</span>
+        <div class="row__actions">
+          <button class="btn btn--ghost btn--sm row__connect">Conectar</button>
+          <button class="btn btn--ghost btn--icon btn--sm star" aria-pressed="false" aria-label="Añadir a favoritos"><svg class="i"><use href="#i-star"/></svg></button>
+          <button class="btn btn--ghost btn--icon btn--sm is-muted" aria-label="Más acciones"><svg class="i"><use href="#i-more"/></svg></button>
+        </div>
+      </li>
+      <li class="row">
+        <span class="avatar"><svg class="i i--18"><use href="#i-monitor"/></svg><span class="dot dot--offline"></span></span>
+        <div class="truncate">
+          <div class="row__name"><span class="truncate id">660 392 184</span></div>
+          <div class="row__meta"><span>Sin alias</span><span class="sep">·</span><span>Desconectado</span></div>
+        </div>
+        <span class="row__when">3 nov</span>
+        <div class="row__actions">
+          <button class="btn btn--ghost btn--sm row__connect">Conectar</button>
+          <button class="btn btn--ghost btn--icon btn--sm star" aria-pressed="false" aria-label="Añadir a favoritos"><svg class="i"><use href="#i-star"/></svg></button>
+          <button class="btn btn--ghost btn--icon btn--sm is-muted" aria-label="Más acciones"><svg class="i"><use href="#i-more"/></svg></button>
+        </div>
+      </li>
+    </ul>
+
+    <div class="empty">
+      <span class="avatar avatar--lg avatar--brand"><svg class="i i--24"><use href="#i-clock"/></svg></span>
+      <h3 class="t-body t-strong">Aún no te has conectado a ningún equipo</h3>
+      <p>Cuando lo hagas, aparecerá aquí para que vuelvas a conectar con un clic. Marca con una estrella los que uses a menudo.</p>
+    </div>
+  </section>
+</main>
+
+<div class="toast-layer"><div class="toast" role="status"><svg class="i"><use href="#i-check"/></svg>ID copiado al portapapeles</div></div>
+
+<script src="assets/sprite.js"></script>
+<script>
+  // demo-only: the "empty" (first run) state starts with an empty field
+  if (document.documentElement.dataset.state === 'empty') document.getElementById('remote-id').value = '';
+  if (document.documentElement.dataset.state === 'notfound') {
+    var f = document.getElementById('remote-id'); f.value = '731 204 986'; f.setAttribute('aria-invalid', 'true');
+  }
+  if (document.documentElement.dataset.state === 'offline') document.getElementById('connect-btn').classList.add('is-disabled');
+</script>
+</body>
+</html>

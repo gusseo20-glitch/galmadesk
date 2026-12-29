@@ -1,0 +1,85 @@
+/* ==========================================================================
+   GalmaDesk UI kit, part 2: what the React components need beyond ui.css
+   (native select, dialog, popup menu, toast layer, tooltip placement, small
+   resets). Tokens only; no theme-conditional selectors.
+   ========================================================================== */
+
+.btn { cursor: default; text-decoration: none; }
+.btn .spinner--inline { margin: 0 -1px; }
+.btn--primary .spinner--inline { border-color: color-mix(in srgb, var(--gd-on-brand) 35%, transparent); border-top-color: var(--gd-on-brand); }
+.btn[aria-disabled="true"] { background: var(--gd-surface-2); border-color: transparent; color: var(--gd-text-disabled); }
+.spinner--inline { width: 14px; height: 14px; border-width: 2px; }
+.appbar__title { font-size: var(--gd-font-size-lg); font-weight: var(--gd-weight-semibold); }
+.appbar .btn--back { margin-left: -8px; }
+
+/* text area (chat) */
+textarea.input { height: auto; padding: 8px 12px; line-height: var(--gd-line-md); resize: none; }
+.input-group--end > .input { padding-right: 40px; }
+
+/* native select dressed as .select */
+.select--native { position: relative; padding: 0; min-width: 180px; }
+.select--native > select {
+  appearance: none; -webkit-appearance: none; flex: 1; min-width: 0; height: 100%; margin: 0;
+  padding: 0 32px 0 12px; border: 0; border-radius: inherit; background: transparent; color: inherit;
+  font: inherit; outline: none; cursor: default;
+}
+.select--native > select:focus-visible { outline: var(--gd-focus-width) solid var(--gd-focus); outline-offset: 0; }
+.select--native > select option { background: var(--gd-surface-1); color: var(--gd-text); }
+.select--native > .i { position: absolute; right: 10px; pointer-events: none; }
+.select--native:hover { border-color: var(--gd-text-muted); }
+.select--native.select--sm { min-width: 0; }
+.select--native.select--sm > select { padding: 0 26px 0 10px; }
+.select--native.select--sm > .i { right: 6px; }
+.select--native.is-disabled { background: var(--gd-surface-2); border-color: var(--gd-border); color: var(--gd-text-disabled); }
+
+/* switch, checkbox, radio */
+.switch[aria-disabled="true"] { cursor: not-allowed; }
+.check { cursor: default; border-radius: var(--gd-radius-xs); }
+.check[aria-disabled="true"] { opacity: 0.55; }
+.radio-group { display: flex; flex-direction: column; }
+button.radio { border: 0; background: transparent; text-align: left; border-radius: var(--gd-radius-sm); }
+.radio { display: flex; align-items: flex-start; gap: 10px; padding: 5px 0; }
+.radio .radio__dot { margin-top: 1px; }
+.radio small { display: block; color: var(--gd-text-muted); font-size: var(--gd-font-size-base); line-height: var(--gd-line-base); }
+
+/* banner parts */
+.banner__text { flex: 1; min-width: 0; }
+.banner__actions { display: inline-flex; align-items: center; gap: var(--gd-space-2); flex: none; margin: -3px -4px -3px 0; }
+
+/* modal dialog */
+.scrim { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; padding: var(--gd-space-4);
+         background: var(--gd-scrim); z-index: var(--gd-z-overlay); }
+.dialog { width: 440px; max-width: 100%; max-height: 100%; overflow-y: auto; padding: var(--gd-space-6); border-radius: var(--gd-radius-xl);
+          background: var(--gd-surface-1); border: 1px solid var(--gd-border); box-shadow: var(--gd-shadow-xl); scrollbar-width: thin; }
+.dialog:focus-visible { outline: none; }
+.dialog__title { margin-bottom: 4px; }
+.dialog__desc { color: var(--gd-text-muted); font-size: var(--gd-font-size-base); line-height: var(--gd-line-base); margin-bottom: var(--gd-space-4); }
+.dialog__title:last-child, .dialog__desc:last-child { margin-bottom: 0; }
+.dialog .field { margin-bottom: var(--gd-space-3); }
+.dialog__actions { display: flex; justify-content: flex-end; gap: var(--gd-space-2); margin-top: var(--gd-space-5); }
+
+/* popup menu */
+.menu--popup { position: fixed; z-index: var(--gd-z-popover); }
+button.menu__item { width: 100%; border: 0; background: transparent; text-align: left; color: inherit; }
+.menu__item:focus-visible { outline: none; background: var(--gd-surface-2); box-shadow: inset 0 0 0 var(--gd-focus-width) var(--gd-focus); }
+.menu__item .i { color: var(--gd-text-muted); }
+.menu__item.is-danger, .menu__item.is-danger .i { color: var(--gd-danger-text); }
+.menu__item.is-danger:hover { background: var(--gd-danger-subtle); }
+.menu__item[aria-disabled="true"], .menu__item[aria-disabled="true"] .i { color: var(--gd-text-disabled); }
+.menu__item[aria-disabled="true"]:hover { background: transparent; }
+
+/* toast layer */
+.toast-layer { position: fixed; left: 0; right: 0; bottom: 20px; display: flex; justify-content: center; pointer-events: none; z-index: var(--gd-z-toast); }
+.toast { animation: gd-toast-in var(--gd-duration-base) var(--gd-ease-out); }
+@keyframes gd-toast-in { from { opacity: 0; transform: translateY(6px); } }
+
+/* tooltip placement */
+.tooltip-host { position: relative; display: inline-flex; }
+.tooltip--bottom { top: calc(100% + 6px); left: 50%; transform: translateX(-50%); }
+.tooltip--top { bottom: calc(100% + 6px); left: 50%; transform: translateX(-50%); }
+
+/* scroll areas */
+.scroll-y { overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--gd-border-control) transparent; }
+
+/* GALMADESK_E2E: no animations, no transitions */
+:root[data-e2e] *, :root[data-e2e] *::before, :root[data-e2e] *::after { animation: none !important; transition: none !important; }

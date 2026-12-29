@@ -1,0 +1,258 @@
+{
+ "summary": "I read how RustDesk (client, server, hbb_common), Chrome Remote Desktop (chromium `remoting/`), noVNC and Guacamole handle the seven topics, searched RustDesk's issue tracker, and checked the conclusions with six small Electron 45.8.2 experiments on Linux/X11. No third-party code was copied; the three helper modules and the probes are original.\n\nHeadline results:\n- **Keyboard:** `KeyboardEvent.code` is stable under a Spanish layout in every case tested, so \"send physical keys, let the host layout type\" is the safe default. Composed text (á, ü) is only obtainable through an editable element and composition events, never from `keydown.key`.\n- **Stuck modifiers:** after a window blur or Alt+Tab the page never receives the key-up. Release-on-blur plus a host-side held-key table is mandatory.\n- **Reserved shortcuts:** on X11, Alt+Tab reaches the page only with HTML fullscreen plus `navigator.keyboard.lock()`; `BrowserWindow.setFullScreen` alone does not work.\n- **Mouse:** Chrome Remote Desktop sends normalised coordinates plus a display id and maps on the host; RustDesk does viewer-side pixel math and has open click-offset issues. Wheel events are coalesced, so magnitude must be sent, not event counts.\n- **Security:** RustDesk's password check is a salted-hash challenge, not a PAKE; Chrome Remote Desktop uses SPAKE2 bound to role and peer ids. RustDesk now signs the DTLS fingerprint with the device key, the same idea as GalmaDesk's plan.\n- **Server:** rustdesk-server's worst incidents were an unauthenticated UDP path used for amplification and a 32-bit overflow in presence.\n\nNot covered: Windows and macOS behaviour (nothing was run there), issue comments (API blocked, only titles and bodies read), and neko or other Electron/WebRTC projects. Full detail is in REPORT.md.",
+ "recommendation": "KEYBOARD\n1. Wire format on one ordered, reliable data channel: `key {code, down, repeat?, caps?, num?}` with `code` = `KeyboardEvent.code`; `text {s}`; `releaseAll {}`; `action {name}` for Ctrl+Alt+Del and lock screen.\n2. Default \"Physical\" mode: forward `code` on keydown/keyup; the host main process maps it to the native key (Windows scancode, X11 keycode = evdev + 8, macOS virtual keycode) and injects a key event, never a character. With the same layout on both sides this needs no layout logic for dead keys, AltGr or shortcuts.\n3. Automatic \"Text\" mode when layouts differ: both sides exchange `navigator.keyboard.getLayoutMap()`; if the maps differ, printable keystrokes without Ctrl/Alt/Meta are sent as `text` and everything else stays physical. Take the text from a focused hidden editable element via `beforeinput`/`compositionend`. The host releases the session's Shift/AltGr and types by Unicode injection. Toolbar override: Automático / Físico / Texto.\n4. Stuck keys: the viewer tracks downs by `code`, releases all on blur, `visibilitychange`, fullscreen exit and channel close, drops the fake ControlLeft that Windows emits before AltGr, releases non-modifiers when Meta goes up on macOS, and resyncs modifiers from pointer-event flags. The host keeps a per-session held-key table, releases it on channel close, permission revoke and exit, and releases everything after about 5 s without the viewer's input heartbeat. Start from scripts/key_tracker.mjs and scripts/host_guards.mjs.\n5. Reserved shortcuts: windowed mode leaves them local and offers \"Enviar Ctrl+Alt+Supr / Alt+Tab / Win\"; fullscreen uses `element.requestFullscreen()` then `navigator.keyboard.lock()`.\n\nMOUSE\n6. Send `(displayId, nx, ny)` normalised to the letterboxed `<video>` (`object-fit: contain`), sampled at pixel centres; the host clamps, maps into that display's bounds and drops events for a display it is not sharing (scripts/coord_math.mjs). Every button event carries its position; use `setPointerCapture` for drags.\n7. Wheel: send signed `deltaX/deltaY` magnitude; the host accumulates into notches and emits at least one per gesture. Use a `{passive:false}` listener with `preventDefault()`.\n8. Cursor v1: leave it embedded in the video and keep a small local pointer; reserve `cursorShape` and `cursorPos` messages for v2. One display at a time, switched with `RTCRtpSender.replaceTrack`.\n9. Local user wins: the host polls `screen.getCursorScreenPoint()` and pauses remote pointer injection for 1-2 s when the cursor moved without an injection.\n\nSECURITY\n10. Accept dialog owned by the host main process: viewer ID, unverified name, known/first-time, a verification code derived from both DTLS fingerprints, permission checkboxes, scam warning, Rechazar as default, Accept disabled for 2 s, auto-reject after 60 s, one pending request.\n11. Never inject input into GalmaDesk's own windows; use `setContentProtection(true)` on accept, permission and password windows.\n12. Permissions (input, clipboard per direction, files, audio) are enforced in the host main process and switchable from an always-visible session panel.\n13. Unattended access is off by default. Run the PAKE through signaling before creating the RTCPeerConnection, and MAC both fingerprints (from `RTCPeerConnection.generateCertificate()` and `getFingerprints()`), both device IDs and the role with its session key. Pin ID to key on first use and fail closed on any mismatch.\n14. Throttle per viewer ID and with one global bucket per host: 5 failures per minute, 30-minute lock after 20, rotate the one-time code after 10.\n\nSIGNALING SERVER (`ws` 8.23.4)\n15. WebSocket over TLS only; `maxPayload: 64 * 1024`, `perMessageDeflate: false`.\n16. Registration by signing a server nonce with the Ed25519 key; the server assigns a random 9-digit ID; persist only id, public key, created_at and last_seen; one live socket per key.\n17. Presence is the socket: ping every 15-20 s, offline after two missed pongs. No bulk online query; answer \"no disponible\" for both unknown and offline.\n18. Relay opaque, bounded envelopes between two paired sockets (about 120 s, 200 messages, 64 KiB each). SDP and ICE flow only after accept or PAKE.\n19. coturn with time-limited shared-secret credentials issued only to an accepted pair; show directa/retransmitida.\n\nOTHER\n20. Clipboard v1: plain text, polled in the main process only during a permitted session, echo suppression by content digest, 1 MiB cap, nothing sent at session start.\n21. Files v1: one data channel per transfer; meta, 16 KiB chunks with `bufferedAmountLowThreshold` back-pressure, end with SHA-256, receiver ack; temporary name then rename; never overwrite; sanitise names.\n22. Quality: rely on WebRTC congestion control, `contentHint = 'detail'`, `degradationPreference = 'maintain-resolution'`, three presets via `RTCRtpSender.setParameters`, software codec by default, a first-frame watchdog and `restartIce()` on network change. The preset numbers are not measured.\n23. Leave out privacy mode and local-input blocking in v1; they contradict \"sessions are always visible\".",
+ "verifiedFacts": [
+  {
+   "claim": "An Electron 45.8.2 renderer loaded with loadFile is a secure context and has navigator.keyboard.getLayoutMap() (48 entries) and navigator.keyboard.lock(), which resolves.",
+   "evidence": "<spikes>/H-prior-art/probe-electron/probe.json (Chrome 156.0.8078.159)",
+   "how": "executed",
+   "platform": "linux"
+  },
+  {
+   "claim": "Under an X11 Spanish layout, KeyboardEvent.code stays the US-named physical position (the ñ key is 'Semicolon') while key carries the character, including Shift and AltGr results (\", @, {, [). AltGr arrives as code AltRight / key AltGraph with ctrlKey and altKey false.",
+   "evidence": "probe-electron/probe2_es.json and probe3_es_noneditable.json; keys injected by keycode with xdotool after `setxkbmap es`",
+   "how": "executed",
+   "platform": "linux"
+  },
+  {
+   "claim": "getLayoutMap() distinguishes layouts: under `es` it returns Semicolon:'ñ', Backslash:'ç', Equal:'¡'; under the default layout Semicolon:';'.",
+   "evidence": "probe-electron/probe2_es.json (layoutMap) versus probe-electron/probe.json",
+   "how": "executed",
+   "platform": "linux"
+  },
+  {
+   "claim": "With focus in a textarea, a dead key and the following letter both report keydown key 'Process' (keyCode 229); the composed character arrives only through compositionupdate/compositionend ('á', 'ü', 'è').",
+   "evidence": "probe-electron/probe2_es.json; textarea ended with value añá'ü\"@{[èaaa",
+   "how": "executed",
+   "platform": "linux"
+  },
+  {
+   "claim": "With focus on a non-editable element, a dead key reports key 'Dead' and the next key reports the plain letter; no composition events fire, so the composed character is never available to the page.",
+   "evidence": "probe-electron/probe3_es_noneditable.json",
+   "how": "executed",
+   "platform": "linux"
+  },
+  {
+   "claim": "After the window loses focus the page receives no keyup for a key that was held (Shift held then blur; Alt in Alt+Tab).",
+   "evidence": "probe-electron/probe2_es.json (last label) and probe5_kblock.json (events: keydown AltLeft, window-blur, nothing else)",
+   "how": "executed",
+   "platform": "linux"
+  },
+  {
+   "claim": "Under the openbox window manager, Alt+Tab reaches the page only with document.documentElement.requestFullscreen() plus navigator.keyboard.lock(). Windowed with lock, and BrowserWindow.setFullScreen(true) with lock, do not capture it.",
+   "evidence": "probe-electron/probe5_kblock.json (four scenarios; only the last has keydown Tab with alt)",
+   "how": "executed",
+   "platform": "linux"
+  },
+  {
+   "claim": "One X11 wheel click produces a WheelEvent with deltaY +-120 in pixel mode, and fast clicks are coalesced: three clicks gave two events (120, then 240).",
+   "evidence": "probe-electron/probe4_wheel.json",
+   "how": "executed",
+   "platform": "linux"
+  },
+  {
+   "claim": "webContents.sendInputEvent does not maintain modifier state: a synthetic Control keydown had ctrlKey false and location 0.",
+   "evidence": "probe-electron/probe.json (events)",
+   "how": "executed",
+   "platform": "linux"
+  },
+  {
+   "claim": "A DTLS fingerprint is known before any ICE gathering: generateCertificate() + getFingerprints() equals the offer's a=fingerprint value apart from letter case, and the offer holds 0 candidates with iceGatheringState 'new'.",
+   "evidence": "probe-electron/probe6_cert.json",
+   "how": "executed",
+   "platform": "linux"
+  },
+  {
+   "claim": "Mapping with floor(nx * width) from pixel-boundary samples lands on the wrong host pixel at 1:1 for 22 of 1920 columns (43 of 1366, 83 of 1440, 125 of 3440, 47 of 3840); pixel-centre sampling is exact for all tested widths.",
+   "evidence": "<spikes>/H-prior-art/notes/selftests.txt (scripts/coord_math.mjs, test 9)",
+   "how": "executed",
+   "platform": "all"
+  },
+  {
+   "claim": "The three reference modules pass their self-tests: coord_math 10, key_tracker 11, host_guards 7.",
+   "evidence": "notes/selftests.txt; run with `env -u NODE_OPTIONS node scripts/<file>` (Node 22.24.0)",
+   "how": "executed",
+   "platform": "all"
+  },
+  {
+   "claim": "RustDesk offers Map (physical position, default for peers >= 1.2.0), Translate (viewer-produced characters; dead keys and AltGr consumed locally; non-text keys fall back to Map) and Legacy modes.",
+   "evidence": "src-cache/rustdesk/src/keyboard.rs (map_keyboard_mode, translate_keyboard_mode), src/ui_session_interface.rs fallback_keyboard_mode, wiki FAQ 'Keyboard translation modes'; commit c3ba6f9b8e82",
+   "how": "read-source",
+   "platform": "all"
+  },
+  {
+   "claim": "RustDesk's host force-releases any injected key held longer than 360 s (checked every 10 s) and releases all on disconnect and exit; the viewer replays releases on leave and adds an extra Alt tap because Alt+Tab leaves the host holding Alt.",
+   "evidence": "src-cache/rustdesk/src/server/input_service.rs fix_key_down_timeout*, src/keyboard.rs release_remote_keys_for_events",
+   "how": "read-source",
+   "platform": "all"
+  },
+  {
+   "claim": "RustDesk computes absolute host pixels on the viewer; it resolves local-versus-remote mouse control on the viewer (no moves for 1000 ms after a host cursor report, then 12 px to regain; host skips echo to the injecting connection for 300 ms). Its host-side blocking variant is disabled in source.",
+   "evidence": "src-cache/rustdesk/flutter/lib/models/input_model.dart, flutter/lib/consts.dart (kMouseControlDistance, kMouseControlTimeoutMSec), src/server/input_service.rs run_pos and active_mouse_",
+   "how": "read-source",
+   "platform": "all"
+  },
+  {
+   "claim": "RustDesk's password check is SHA256(SHA256(password+salt)+challenge) compared in constant time, not a PAKE. The one-time password defaults to 6 characters and is rotated after 10 consecutive failures.",
+   "evidence": "src-cache/rustdesk/src/server/connection.rs verify_h1, validate_password_plain, check_update_temporary_password; src-cache/hbb_common/src/password_security.rs",
+   "how": "read-source",
+   "platform": "all"
+  },
+  {
+   "claim": "RustDesk throttles by source address: more than 6 failures in a minute or more than 30 in total are refused. Before authorisation it allows 64 connections in total, 16 per address, 180 s and 128 KiB per message, and caps WebRTC answerers at 16.",
+   "evidence": "src-cache/rustdesk/src/server/connection.rs (check_failure_with_scope, LOGIN_GRACE, MAX_UNAUTHORIZED_*), src/rendezvous_mediator.rs MAX_WEBRTC_ANSWERERS",
+   "how": "read-source",
+   "platform": "all"
+  },
+  {
+   "claim": "RustDesk binds a WebRTC session to identity by having the host sign its DTLS fingerprint with its device key; the viewer fails closed on mismatch. The rendezvous server's key signs the (id, public key) pair, so the server is the trust root.",
+   "evidence": "src-cache/rustdesk/src/client.rs secure_connection; src-cache/hbb_common/protos/rendezvous.proto IdPk; src-cache/rustdesk-server/src/rendezvous_server.rs get_pk",
+   "how": "read-source",
+   "platform": "all"
+  },
+  {
+   "claim": "rustdesk-server: clients re-register every 15 s and count as online for 30 s; it persists guid, id, uuid, pk, created_at, user, status, note, info in sqlite; it limits registrations to 30 per address per 60 s, 300 distinct IDs per address per day and 2 per ID per 6 s; UDP punch requests are no longer answered.",
+   "evidence": "src-cache/hbb_common/src/config.rs REG_INTERVAL; src-cache/rustdesk-server/src/rendezvous_server.rs (REG_TIMEOUT, handle_udp, check_ip_blocker), src/database.rs; commit 27dc6db47ff6",
+   "how": "read-source",
+   "platform": "all"
+  },
+  {
+   "claim": "RustDesk clipboard: checked every 333 ms, own writes marked with a private clipboard format to avoid loops, 544 MiB decompressed cap. File transfer: 128 KiB blocks, .download plus .digest sidecar, resume by block offset, overwrite confirmed by size and mtime, names validated against traversal.",
+   "evidence": "src-cache/rustdesk/src/clipboard.rs; src-cache/rustdesk/libs/base/src/fs.rs and libs/base/protos/message.proto",
+   "how": "read-source",
+   "platform": "all"
+  },
+  {
+   "claim": "RustDesk quality control: 30 fps default (range 1-120), each viewer starts at 15, delay probes with a 150 ms threshold, bitrate reduced before frame rate, stream follows the slowest viewer.",
+   "evidence": "src-cache/rustdesk/src/server/video_qos.rs",
+   "how": "read-source",
+   "platform": "all"
+  },
+  {
+   "claim": "Chrome Remote Desktop sends keys as USB key codes with lock states and has a separate text event. Its X11 host switches X auto-repeat off for the session, injects a repeat as release+press, ignores modifier repeats, and releases all held keys before typing text.",
+   "evidence": "src-cache/chromium-sparse/remoting/proto/event.proto; remoting/host/linux/input_injector_x11.cc; commit 96ab0d696bbf",
+   "how": "read-source",
+   "platform": "linux"
+  },
+  {
+   "claim": "Chrome Remote Desktop mouse events carry fractional coordinates (0..1) plus a screen id; the host clamps to that monitor and discards events with an unknown screen id. Local input blocks remote input for 2000 ms with echo detection.",
+   "evidence": "remoting/protocol/fractional_input_filter.h; remoting/host/remote_input_filter.cc (kRemoteBlockTimeoutMillis, 50 positions, 20 keys)",
+   "how": "read-source",
+   "platform": "all"
+  },
+  {
+   "claim": "Chrome Remote Desktop's X11 host converts wheel pixels at 3/160 ticks per pixel and emits at least one tick per 500 ms of scrolling because pixels per notch differ by client OS.",
+   "evidence": "remoting/host/linux/input_injector_x11.cc (kWheelTicksPerPixel, kContinuousScrollTimeout and the comment block that follows)",
+   "how": "read-source",
+   "platform": "linux"
+  },
+  {
+   "claim": "Chrome Remote Desktop authenticates with SPAKE2 and a confirmation hash over role and both peer ids; paired clients use a per-client secret; attended-support codes end in 5 random digits, the 5th failed attempt disconnects the host, and the confirmation dialog closes after 1 minute.",
+   "evidence": "remoting/protocol/spake2_authenticator.cc, pairing_registry.h; remoting/host/host_secret.cc; host/it2me/it2me_host.cc (kMaxLoginAttempts); it2me_confirmation_dialog_linux.cc (kDialogTimeout)",
+   "how": "read-source",
+   "platform": "all"
+  },
+  {
+   "claim": "Chrome Remote Desktop file transfer is one channel per file: Metadata, Data (8 KiB chunks), End, receiver Success, or a typed Error. Its clipboard echo filter drops an item equal to the last one received from the other side.",
+   "evidence": "remoting/proto/file_transfer.proto; remoting/host/file_transfer/file_transfer_message_handler.cc (kChunkSize); remoting/protocol/clipboard_echo_filter.cc",
+   "how": "read-source",
+   "platform": "all"
+  },
+  {
+   "claim": "Browser keyboard quirks handled by noVNC and Guacamole: Windows AltGr is a fake Ctrl followed by Alt within 50 ms; macOS sends no keyup while Cmd is held; macOS Caps Lock sends only a down or only an up; Windows drops one Shift keyup while the other Shift is down; keyCode 229 means composition.",
+   "evidence": "src-cache/others/novnc_keyboard.js (comments at lines 99-116, 165-190, 232-234); src-cache/others/guac_Keyboard.js",
+   "how": "read-source",
+   "platform": "all"
+  },
+  {
+   "claim": "Electron 45.8.2: setContentProtection is darwin and win32 only; screen.getCursorScreenPoint() returns a DIP point and is not supported on Wayland; the typings contain no API that returns the system cursor image.",
+   "evidence": "<scratch>/probe/node_modules/electron/electron.d.ts (lines around 3734-3746, 13026-13033; 34 'cursor' mentions checked)",
+   "how": "read-docs",
+   "platform": "all"
+  },
+  {
+   "claim": "ws 8.23.4 WebSocketServer defaults: maxPayload 100 MiB, perMessageDeflate false.",
+   "evidence": "src-cache/npm-ws/package/lib/websocket-server.js lines 50-80",
+   "how": "read-source",
+   "platform": "all"
+  },
+  {
+   "claim": "Keyword hit counts in rustdesk/rustdesk issues: wayland 391, clipboard 189, file transfer 174, login screen 154, black screen 147, keyboard layout 126, UAC 69, multi monitor 60, stuck key 44, scroll wheel 34, dead key 19, AltGr 14. These are keyword matches, not a classification.",
+   "evidence": "notes/issues/*.json (GitHub search API total_count, 2026-12-29); scripts/issue_search.sh",
+   "how": "executed",
+   "platform": "all"
+  },
+  {
+   "claim": "Issues directly relevant to GalmaDesk's users and design: #1892 (Spanish accents typed as 'a'e'i'o'u and wrong brackets), #406 (cannot type {} and |, 107 comments), #5609 ('waiting for image', open, 88 comments), #14447 and #16869 (sticky modifiers), #10173 (multi-monitor click offset, open), #2680 (remote controller operated the host's own RustDesk window to change settings), #1675 (scam warning request).",
+   "evidence": "notes/issues/*.json, bodies printed with scripts/issue_body.py; issue comments were not readable",
+   "how": "read-docs",
+   "platform": "all"
+  },
+  {
+   "claim": "rustdesk-server incidents: #670, an unauthenticated UDP punch request used for reflection (150,000 requests in one hour on one self-hosted server); #675, elapsed milliseconds narrowed to 32 bits so peers offline 24.9-49.7 days were reported online; #123 and #344, access key not enforced on every path.",
+   "evidence": "notes/issues/rustdesk_rustdesk-server__*.json (issue bodies)",
+   "how": "read-docs",
+   "platform": "all"
+  }
+ ],
+ "pitfalls": [
+  "Do not derive typed text from keydown.key: with an editable target it is 'Process' for dead keys, with a non-editable target the composed character never appears. Physical mode needs only `code`; Text mode needs a hidden editable element and beforeinput/composition events.",
+  "No keyup arrives after blur or Alt+Tab. Without release-on-blur plus a host-side held-key table and heartbeat, modifiers stick on the host (RustDesk issues #14447, #16869).",
+  "navigator.keyboard.lock() resolves even when it captures nothing. On X11 it only works after element.requestFullscreen(); BrowserWindow.setFullScreen alone is not enough. Windows and macOS are untested.",
+  "A Windows viewer reports AltGr as ControlLeft followed by AltRight. Forwarded as is to a Linux or macOS host it becomes Ctrl+Alt, which breaks @ # { } [ ] on Spanish layouts.",
+  "A macOS viewer sends no keyup for keys pressed while Cmd is held, and Caps Lock sends only a down or only an up.",
+  "Key-up delayed by the network makes an X11 host auto-repeat on its own. Chrome Remote Desktop switches X auto-repeat off for the session, which also affects the local user.",
+  "Wheel events are coalesced (three clicks gave two events). Counting events, as RustDesk does with +-1 per event, loses distance; pixels per notch also differ by OS.",
+  "Sampling pointer positions on pixel boundaries with floor() is off by one for dozens of columns at 1:1. Sample at pixel centres.",
+  "Viewer-side pixel math across DPI and monitor layouts is the source of RustDesk's open click-offset issues (#10173, #15601). Keep the protocol in normalised coordinates and let the host map.",
+  "screen.getCursorScreenPoint() returns DIP, not physical pixels, and is not supported on Wayland; compare in one unit when detecting local mouse use.",
+  "Remote input can reach the app's own windows: in RustDesk a controller changed host settings it had no permission for (#2680). Drop injected input aimed at GalmaDesk windows.",
+  "setContentProtection is unavailable on Linux, so there the accept and settings windows remain visible in the captured video.",
+  "An SDP offer that arrives before authentication makes the host allocate a peer connection and reveal its addresses to anyone who knows the ID. Authenticate first, then exchange SDP and ICE.",
+  "The API returns the certificate fingerprint in lower case and SDP carries it in upper case; compare case-insensitively when signing or MAC-ing.",
+  "Device IDs are cheap to mint, so throttling per viewer ID alone does not stop password guessing; add a global bucket per host.",
+  "Never fall back to an unauthenticated or unencrypted session when key verification fails; rustdesk-server #123, #344 and #678 show the confusion and silent downgrades that follow.",
+  "ws defaults to a 100 MiB maxPayload; set it explicitly. Keep the server WebSocket-only: rustdesk-server's UDP path was abused for amplification (#670).",
+  "Presence timers must use a monotonic clock and full-width integers (rustdesk-server #675).",
+  "A bulk online-status query for arbitrary IDs lets anyone enumerate devices; rustdesk-server has one.",
+  "webContents.sendInputEvent does not track modifier state, so it is not a faithful keyboard test. Use real X events (xdotool by keycode under Xvfb with setxkbmap) for end-to-end keyboard tests.",
+  "Hardware codec selection and missing capture permission are behind many of RustDesk's 'black screen / waiting for image' reports; start with software codecs and a first-frame watchdog that names the cause.",
+  "src-cache/ contains AGPL-3.0 sources (RustDesk, rustdesk-server). It is for reading only; do not copy from it, and delete it when done (147 MB)."
+ ],
+ "artifacts": [
+  "<spikes>/H-prior-art/REPORT.md",
+  "<spikes>/H-prior-art/scripts/key_tracker.mjs",
+  "<spikes>/H-prior-art/scripts/coord_math.mjs",
+  "<spikes>/H-prior-art/scripts/host_guards.mjs",
+  "<spikes>/H-prior-art/notes/selftests.txt",
+  "<spikes>/H-prior-art/probe-electron/probe2_es.json",
+  "<spikes>/H-prior-art/probe-electron/probe3_es_noneditable.json",
+  "<spikes>/H-prior-art/probe-electron/probe5_kblock.json",
+  "<spikes>/H-prior-art/probe-electron/probe4_wheel.json",
+  "<spikes>/H-prior-art/probe-electron/probe6_cert.json",
+  "<spikes>/H-prior-art/probe-electron/probe.json",
+  "<spikes>/H-prior-art/probe-electron/main2.js",
+  "<spikes>/H-prior-art/probe-electron/main5.js",
+  "<spikes>/H-prior-art/probe-electron/run2.sh",
+  "<spikes>/H-prior-art/scripts/issue_search.sh",
+  "<spikes>/H-prior-art/notes/issues"
+ ],
+ "openQuestions": [
+  "Does HTML fullscreen plus navigator.keyboard.lock() deliver the Win key, Alt+Tab and Cmd+Tab in Electron 45 on Windows and macOS? Only X11 was tested.",
+  "Does getLayoutMap() follow a layout switch at run time on Windows and macOS, and what does it report on a Windows host where each window can have its own input language?",
+  "What do dead-key and IME events look like on Windows and macOS? The Spanish-layout probes ran on X11 only.",
+  "For Text mode with a hidden editable element: which keys need preventDefault() (shortcuts, Tab, arrows) without suppressing beforeinput and composition for printable keys? This needs a prototype.",
+  "On a Windows host, is an injected Right Alt alone treated as AltGr on layouts that have it, as it is for hardware?",
+  "On X11 hosts, should auto-repeat be switched off for the session as Chrome Remote Desktop does, given that it also affects the local user?",
+  "What wheel deltas do real mice and trackpads produce on Windows and macOS viewers? Only X11 was measured (120 per notch).",
+  "How do desktopCapturer sources, screen.getAllDisplays() and the injector's coordinate unit line up on mixed-DPI Windows and on macOS?",
+  "Can screen capture exclude the cursor? That is needed before a synced cursor shape can be drawn locally.",
+  "Is polling screen.getCursorScreenPoint() reliable enough to detect the local user? RustDesk disabled its host-side variant for false positives and latency.",
+  "How should the host find the topmost window at a point on each OS, so that input aimed at GalmaDesk's own windows is dropped only when they are actually on top?",
+  "Which PAKE handshake and library will run through signaling before ICE, how does its session key MAC the fingerprints, and how many round trips does it add?",
+  "Should the server hide whether an ID exists (privacy) or tell the user 'ID no existe' (usability)?",
+  "How long must TURN credentials live for long sessions?",
+  "During the Electron probes the proxy rejected connections to www.google.com and redirector.gvt1.com. Other agents were running, so attribution is likely but unproven; what does a packaged GalmaDesk contact at start-up?",
+  "The quality preset numbers are not measured, issue comments were not readable, and neko and other Electron/WebRTC remote desktops were not studied."
+ ]
+}

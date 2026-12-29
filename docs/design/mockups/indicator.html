@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Sesión activa · GalmaDesk</title>
+<!-- Mockup: host session indicator. Frameless, always-on-top, draggable widget, 340 x 150 (collapsed: 340 x 44).
+     indicator.html?variant=viewonly | collapsed   &theme=light | dark
+     It cannot be closed while a session is active: only collapsed. "Desconectar" always stays visible. -->
+<script src="assets/mockup.js"></script>
+<link rel="stylesheet" href="../design/tokens.css">
+<link rel="stylesheet" href="../design/ui.css">
+<style>
+  body { background: var(--gd-surface-1); }
+  .widget { position: relative; height: 100vh; padding: 13px 12px 12px; border: 1px solid var(--gd-border-strong); -webkit-app-region: drag; display: flex; flex-direction: column; }
+  .widget button { -webkit-app-region: no-drag; }
+  .live-bar { position: absolute; left: 0; right: 0; top: 0; height: 3px; background: var(--gd-session); }
+  .w-head { display: flex; align-items: center; gap: var(--gd-space-2); height: 24px; }
+  .w-head .t-over { color: var(--gd-session-text); display: inline-flex; align-items: center; gap: var(--gd-space-2); }
+  .timer { margin-left: auto; font-weight: var(--gd-weight-semibold); font-size: var(--gd-font-size-base); }
+  .w-head .btn { margin-right: -4px; height: 24px; width: 24px; }
+  .w-who { display: flex; align-items: center; gap: 10px; margin-top: var(--gd-space-2); }
+  .w-who__name { font-weight: var(--gd-weight-semibold); line-height: 18px; }
+  .w-who__sub { color: var(--gd-text-muted); font-size: var(--gd-font-size-sm); line-height: var(--gd-line-sm); }
+  .w-foot { display: flex; align-items: center; gap: var(--gd-space-2); margin-top: auto; }
+  .toggles { display: flex; gap: 4px; }
+  .tgl { display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 32px; padding: 0; border-radius: var(--gd-radius-md);
+         border: 1px solid var(--gd-border-control); background: var(--gd-surface-1); color: var(--gd-text-subtle); position: relative; }
+  .tgl[aria-pressed="true"] { background: var(--gd-brand-subtle); border-color: var(--gd-brand-border); color: var(--gd-brand-text); }
+  /* "off" is also drawn, not only coloured: a diagonal strike */
+  .tgl[aria-pressed="false"]::after { content: ""; position: absolute; width: 22px; height: 1.75px; border-radius: 1px; background: currentColor;
+         transform: rotate(-45deg); box-shadow: 0 0 0 1.5px var(--gd-surface-1); }
+  .w-foot .btn { margin-left: auto; }
+
+  /* variants */
+  .v-viewonly { display: none; }
+  [data-variant="viewonly"] .v-viewonly { display: inline; }
+  [data-variant="viewonly"] .v-full { display: none; }
+  [data-variant="collapsed"] .widget { flex-direction: row; align-items: center; gap: 10px; padding: 3px 8px 0 12px; }
+  [data-variant="collapsed"] .w-head, [data-variant="collapsed"] .w-who .avatar, [data-variant="collapsed"] .w-who__sub, [data-variant="collapsed"] .toggles { display: none; }
+  [data-variant="collapsed"] .w-who { margin: 0; flex: 1; min-width: 0; }
+  [data-variant="collapsed"] .w-foot { margin: 0; }
+  .c-only { display: none; }
+  [data-variant="collapsed"] .c-only { display: inline-flex; }
+  [data-variant="collapsed"] .w-who__name { font-size: var(--gd-font-size-base); }
+  [data-variant="collapsed"] .w-foot { gap: 2px; }
+  [data-variant="collapsed"] .w-foot .btn--danger { margin-left: 4px; }
+</style>
+</head>
+<body>
+<div class="widget" role="region" aria-label="Sesión remota activa">
+  <div class="live-bar" aria-hidden="true"></div>
+
+  <div class="w-head">
+    <span class="t-over"><span class="dot dot--session"></span>Sesión activa</span>
+    <span class="timer num" aria-label="Tiempo de sesión">12:04</span>
+    <button class="btn btn--ghost btn--icon btn--sm is-muted" aria-label="Contraer"><svg class="i"><use href="#i-chevron-up"/></svg></button>
+  </div>
+
+  <span class="dot dot--session c-only"></span>
+  <div class="w-who">
+    <span class="avatar"><svg class="i i--18"><use href="#i-laptop"/></svg></span>
+    <div class="truncate">
+      <div class="w-who__name truncate">Portátil de Andrés</div>
+      <div class="w-who__sub truncate"><span class="id">218 640 775</span> · <span class="v-full">controla este equipo</span><span class="v-viewonly">solo ve la pantalla</span></div>
+    </div>
+  </div>
+
+  <div class="w-foot">
+    <div class="toggles" role="group" aria-label="Permisos de esta sesión">
+      <button class="tgl" aria-pressed="true" aria-label="Ver la pantalla" title="Ver la pantalla"><svg class="i i--18"><use href="#i-eye"/></svg></button>
+      <button class="tgl" data-perm="control" aria-pressed="true" aria-label="Controlar ratón y teclado" title="Controlar ratón y teclado"><svg class="i i--18"><use href="#i-pointer"/></svg></button>
+      <button class="tgl" data-perm="clipboard" aria-pressed="true" aria-label="Sincronizar el portapapeles" title="Sincronizar el portapapeles"><svg class="i i--18"><use href="#i-clipboard"/></svg></button>
+      <button class="tgl" aria-pressed="false" aria-label="Transferir archivos" title="Transferir archivos"><svg class="i i--18"><use href="#i-folder"/></svg></button>
+      <button class="tgl" aria-pressed="false" aria-label="Escuchar el audio" title="Escuchar el audio"><svg class="i i--18"><use href="#i-audio"/></svg></button>
+    </div>
+    <button class="btn btn--ghost btn--icon btn--sm is-muted c-only" aria-label="Expandir"><svg class="i"><use href="#i-chevron-down"/></svg></button>
+    <button class="btn btn--danger btn--sm"><svg class="i"><use href="#i-exit"/></svg>Desconectar</button>
+  </div>
+</div>
+
+<script src="assets/sprite.js"></script>
+<script>
+  if (document.documentElement.dataset.variant === 'viewonly') {
+    document.querySelectorAll('.tgl[data-perm]').forEach(function (b) { b.setAttribute('aria-pressed', 'false'); });
+  }
+</script>
+</body>
+</html>

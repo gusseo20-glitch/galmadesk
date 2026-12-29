@@ -1,0 +1,63 @@
+{
+  "name": "galmadesk",
+  "version": "0.1.0",
+  "private": true,
+  "description": "GalmaDesk - consent-based remote desktop (desktop app + self-hostable signaling server)",
+  "author": {
+    "name": "GalmaDesk contributors",
+    "email": "dev@galmadesk.invalid"
+  },
+  "homepage": "https://galmadesk.invalid",
+  "license": "UNLICENSED",
+  "type": "module",
+  "main": "./out/main/index.js",
+  "desktopName": "galmadesk.desktop",
+  "scripts": {
+    "dev": "electron-vite dev",
+    "dev:watch": "electron-vite dev --watch",
+    "build": "electron-vite build",
+    "preview": "electron-vite preview",
+    "typecheck": "tsc -b",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:e2e": "npm run build && playwright test --trace off",
+    "test:e2e:isolated": "node scripts/e2e-isolated.mjs",
+    "build:server": "node scripts/build-server.mjs",
+    "dev:server": "tsx watch --tsconfig tsconfig.node.json src/server/index.ts",
+    "icons": "node scripts/make-icons.mjs && node scripts/build-icon-sprite.mjs",
+    "pack": "node scripts/dist.mjs host --dir",
+    "dist:linux": "node scripts/dist.mjs linux",
+    "dist:win": "node scripts/dist.mjs win",
+    "dist:mac": "node scripts/dist.mjs mac",
+    "pack:e2e": "node scripts/dist.mjs host --dir --unfused",
+    "notices": "node scripts/make-notices.mjs"
+  },
+  "dependencies": {
+    "@jitsi/robotjs": "0.6.24",
+    "koffi": "3.6.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1",
+    "@types/node": "24.19.5",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "@types/ws": "8.18.2",
+    "@vitejs/plugin-react": "6.4.0",
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0",
+    "electron-vite": "6.0.0",
+    "esbuild": "0.28.2",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "secure-remote-password": "0.3.1",
+    "sharp": "0.35.6",
+    "tsx": "4.23.16",
+    "typescript": "7.1.2",
+    "vitest": "5.1.2",
+    "ws": "8.23.4",
+    "zod": "4.6.7"
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  }
+}

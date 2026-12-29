@@ -1,0 +1,12 @@
+/** GalmaDesk UI kit: React components over ui.css + kit.css (design tokens only, no theme-conditional code). */
+export { AppBar, Logo, type AppBarProps } from './AppBar'
+export { Button, IconButton, type ButtonProps, type ButtonSize, type ButtonVariant, type IconButtonProps } from './Button'
+export { Dialog, focusableWithin, isModalOpen, type DialogProps } from './Dialog'
+export { Avatar, Badge, Banner, Card, Keycap, Progress, Spinner, StatusDot, type AvatarProps, type BadgeProps, type BannerProps, type CardProps, type DotStatus, type ProgressProps, type Tone } from './Display'
+export { Menu, nextMenuIndex, type MenuEntry, type MenuProps } from './Menu'
+export { Select, type SelectOption, type SelectProps } from './Select'
+export { TextField, TextInput, type TextFieldProps, type TextInputProps } from './TextField'
+export { ToastProvider, useToast, type ToastOptions } from './Toast'
+export { Checkbox, RadioGroup, Segmented, Switch, type CheckboxProps, type ChoiceOption, type RadioGroupProps, type SegmentedProps, type SwitchProps } from './Toggles'
+export { Tooltip, type TooltipProps } from './Tooltip'
+export { Icon, Wordmark, type IconName, type IconSize } from '../icons'

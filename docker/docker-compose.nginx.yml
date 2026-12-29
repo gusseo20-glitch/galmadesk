@@ -1,0 +1,22 @@
+# Alternative to docker-compose.yml for machines that already run nginx (or another reverse proxy)
+# on the host: no Caddy; the signaling server is published on 127.0.0.1:42562 only, and your proxy
+# terminates TLS and forwards /ws and /health to it (example: nginx/galmadesk.conf).
+#
+#   docker compose -f docker-compose.nginx.yml up -d --build
+name: galmadesk
+
+services:
+  server:
+    extends:
+      file: docker-compose.yml
+      service: server
+    ports:
+      - "127.0.0.1:42562:42562"
+
+  coturn:
+    extends:
+      file: docker-compose.yml
+      service: coturn
+
+volumes:
+  registry:

@@ -1,0 +1,432 @@
+<!doctype html>
+<html lang="es" data-state="connected">
+<head>
+<meta charset="utf-8">
+<title>Mamá · salón (731 204 968) · GalmaDesk</title>
+<!-- Mockup: viewer session window. Content size 1280 x 800 (native title bar not drawn).
+     viewer.html?state=connected | connecting | waiting | password | reconnecting | ended | rejected
+                &variant=hidden (toolbar auto-hidden) | error (wrong password)
+                &popover=monitor | quality | fit | keys | info
+                &panel=chat | files
+                &theme=light | dark
+     The stage behind the remote screen is dark in both themes; toolbar, panels and cards follow the theme. -->
+<script src="assets/mockup.js"></script>
+<link rel="stylesheet" href="../design/tokens.css">
+<link rel="stylesheet" href="../design/ui.css">
+<style>
+  body { background: var(--gd-stage); }
+  .viewer { display: flex; height: 100vh; }
+  .stage { position: relative; flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; background: var(--gd-stage); }
+
+  /* ---------- fake remote desktop (fixed colours: it is "their" screen, not our UI) ---------- */
+  .remote { position: relative; width: 1280px; height: 720px; flex: none; overflow: hidden; display: none; font-size: 11px; line-height: 16px; color: #26222e;
+            background: linear-gradient(168deg, #f9d7a8 0%, #f2a488 34%, #c8708f 62%, #5d4a8c 100%); }
+  .remote::before { content: ""; position: absolute; left: -120px; right: 420px; bottom: -330px; height: 560px; border-radius: 50%; background: #4a3b78; opacity: 0.55; }
+  .remote::after  { content: ""; position: absolute; left: 380px; right: -200px; bottom: -380px; height: 600px; border-radius: 50%; background: #382c61; opacity: 0.7; }
+  .rd-sun { position: absolute; left: 860px; top: 150px; width: 120px; height: 120px; border-radius: 50%; background: #fff1d0; opacity: 0.85; }
+  .rd-win { position: absolute; z-index: 1; background: #fff; border-radius: 9px; box-shadow: 0 18px 50px rgb(30 20 60 / 0.35), 0 2px 6px rgb(30 20 60 / 0.25); overflow: hidden; }
+  .rd-title { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 10px; background: #ece9f1; color: #4b4658; font-weight: 600; }
+  .rd-title i { margin-left: auto; display: inline-flex; gap: 6px; }
+  .rd-title i b { width: 10px; height: 10px; border-radius: 3px; background: #c3bdd0; }
+  .rd-sheet { left: 96px; top: 84px; width: 640px; height: 400px; }
+  .rd-grid { display: grid; grid-template-columns: 180px repeat(4, 1fr); }
+  .rd-grid span { height: 26px; padding: 5px 10px; border-right: 1px solid #e4e1ea; border-bottom: 1px solid #e4e1ea; white-space: nowrap; }
+  .rd-grid .h { background: #f5f3f8; font-weight: 600; color: #5a5468; }
+  .rd-grid .n { text-align: right; font-variant-numeric: tabular-nums; }
+  .rd-grid .t { font-weight: 700; background: #fbf4e6; }
+  .rd-notes { left: 800px; top: 300px; width: 330px; height: 250px; }
+  .rd-notes p { margin: 12px 14px 0; font-size: 12px; line-height: 19px; }
+  .rd-dock { position: absolute; z-index: 1; left: 50%; bottom: 14px; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; padding: 8px 12px;
+             border-radius: 16px; background: rgb(255 255 255 / 0.3); border: 1px solid rgb(255 255 255 / 0.4); }
+  .rd-dock b { width: 34px; height: 34px; border-radius: 9px; }
+  .rd-clock { position: absolute; z-index: 1; right: 20px; bottom: 22px; color: #fff; font-weight: 600; font-size: 12px; }
+  .rd-cursor { position: absolute; z-index: 2; left: 598px; top: 262px; width: 18px; height: 18px; }
+
+  [data-state="connected"] .remote, [data-state="reconnecting"] .remote { display: block; }
+  [data-state="reconnecting"] .remote { filter: grayscale(0.7) brightness(0.45) blur(1.5px); }
+  [data-panel] .remote { transform: scale(0.75); margin: -90px -160px; }
+
+  /* ---------- toolbar ---------- */
+  .toolbar-wrap { position: absolute; z-index: var(--gd-z-toolbar); top: 8px; left: 0; right: 0; display: none; flex-direction: column; align-items: center; pointer-events: none;
+                  transition: transform var(--gd-duration-slow) var(--gd-ease-out); }
+  [data-state="connected"] .toolbar-wrap { display: flex; }
+  .toolbar { display: flex; align-items: center; gap: 2px; height: 46px; padding: 0 6px; border-radius: 14px; pointer-events: auto;
+             background: var(--gd-surface-1); border: 1px solid var(--gd-border); box-shadow: var(--gd-shadow-lg); }
+  .tb-sep { width: 1px; height: 22px; margin: 0 6px; background: var(--gd-border); flex: none; }
+  .tb-item { position: relative; display: inline-flex; }
+  .tb-btn { display: inline-flex; align-items: center; justify-content: center; gap: 3px; height: 34px; min-width: 34px; padding: 0 8px; border: 0; border-radius: var(--gd-radius-md);
+            background: transparent; color: var(--gd-text-muted); font-size: var(--gd-font-size-base); font-weight: var(--gd-weight-semibold); }
+  .tb-btn .i { width: 18px; height: 18px; }
+  .tb-btn .i.chev { width: 12px; height: 12px; stroke-width: 2.2; color: var(--gd-text-subtle); }
+  .tb-btn.is-hover, .tb-btn[aria-expanded="true"], .tb-btn[aria-pressed="true"] { background: var(--gd-surface-2); color: var(--gd-text); }
+  .tb-btn[aria-pressed="true"] { background: var(--gd-brand-subtle); color: var(--gd-brand-text); }
+  .tb-grip { color: var(--gd-text-disabled); padding: 0 2px; min-width: 20px; cursor: grab; }
+  .tb-peer { display: inline-flex; align-items: center; gap: var(--gd-space-2); padding: 0 6px 0 4px; font-size: var(--gd-font-size-base); font-weight: var(--gd-weight-semibold); max-width: 220px; }
+  .tb-peer small { font-weight: var(--gd-weight-regular); color: var(--gd-text-subtle); font-size: var(--gd-font-size-sm); }
+  .tb-badge { position: absolute; top: 4px; right: 4px; min-width: 15px; height: 15px; padding: 0 4px; border-radius: 8px; background: var(--gd-brand); color: var(--gd-on-brand);
+              font-size: 10px; line-height: 15px; font-weight: 700; text-align: center; box-shadow: 0 0 0 2px var(--gd-surface-1); }
+  .toolbar .btn--danger { margin-left: 4px; height: 34px; border-radius: 10px; }
+  .tb-handle { display: none; align-items: center; justify-content: center; width: 64px; height: 16px; margin-top: 0; border-radius: 0 0 10px 10px; pointer-events: auto;
+               background: var(--gd-surface-1); border: 1px solid var(--gd-border); border-top: 0; color: var(--gd-text-muted); box-shadow: var(--gd-shadow-md); }
+  .tb-handle .i { width: 14px; height: 14px; stroke-width: 2.2; }
+  [data-variant="hidden"] .toolbar-wrap { top: 0; }
+  [data-variant="hidden"] .toolbar { display: none; }
+  [data-variant="hidden"] .tb-handle { display: flex; }
+
+  .tb-item > .menu, .tb-item > .pop, .tb-item > .tooltip { display: none; position: absolute; top: calc(100% + 12px); left: 0; z-index: var(--gd-z-popover); }
+  .tb-item > .tooltip { left: 50%; transform: translateX(-50%); top: calc(100% + 10px); }
+  [data-state="connected"]:not([data-popover]):not([data-panel]):not([data-variant]) .tb-item > .tooltip { display: block; }
+  [data-popover="monitor"] #m-monitor, [data-popover="quality"] #m-quality, [data-popover="fit"] #m-fit, [data-popover="keys"] #m-keys { display: block; }
+  [data-popover="info"] #p-info { display: block; left: auto; right: -120px; }
+  .menu__item .i.tick { margin-left: auto; color: var(--gd-brand-text); visibility: hidden; }
+  .menu__item[aria-checked="true"] .i.tick { visibility: visible; }
+  .menu__item small { color: var(--gd-text-subtle); font-size: var(--gd-font-size-sm); font-weight: var(--gd-weight-regular); margin-left: 6px; }
+  .menu__switch { display: flex; align-items: center; gap: 12px; padding: 6px 10px; font-size: var(--gd-font-size-base); line-height: var(--gd-line-base); }
+  .menu__switch > span { flex: 1; }
+  .menu__switch small { display: block; color: var(--gd-text-subtle); font-size: var(--gd-font-size-sm); line-height: var(--gd-line-sm); }
+  .keys { display: inline-flex; gap: 3px; }
+
+  .pop { width: 348px; padding: var(--gd-space-4); background: var(--gd-surface-1); border: 1px solid var(--gd-border); border-radius: var(--gd-radius-lg); box-shadow: var(--gd-shadow-lg); }
+  .pop__head { display: flex; align-items: center; gap: var(--gd-space-2); font-weight: var(--gd-weight-semibold); }
+  .pop__head .i { color: var(--gd-success-text); }
+  .sas { margin: 12px 0; padding: 12px; border-radius: var(--gd-radius-md); background: var(--gd-surface-2); text-align: center; }
+  .sas__code { display: flex; justify-content: center; gap: 8px; margin: 6px 0 8px; }
+  .sas__code b { min-width: 44px; padding: 4px 0; border-radius: var(--gd-radius-sm); background: var(--gd-surface-1); border: 1px solid var(--gd-border);
+                 font-size: var(--gd-font-size-xl); line-height: var(--gd-line-xl); font-variant-numeric: tabular-nums; letter-spacing: 0.04em; }
+  .sas p { color: var(--gd-text-muted); font-size: var(--gd-font-size-sm); line-height: var(--gd-line-sm); }
+  .facts { display: grid; grid-template-columns: auto 1fr; column-gap: var(--gd-space-4); row-gap: 5px; font-size: var(--gd-font-size-base); line-height: var(--gd-line-base); }
+  .facts dt { color: var(--gd-text-muted); }
+  .facts dd { text-align: right; font-variant-numeric: tabular-nums; }
+  .pop__foot { display: flex; align-items: center; gap: var(--gd-space-2); margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--gd-border); color: var(--gd-success-text);
+               font-size: var(--gd-font-size-sm); line-height: var(--gd-line-sm); }
+
+  /* ---------- side panel ---------- */
+  .side { display: none; flex-direction: column; width: 320px; flex: none; background: var(--gd-surface-1); border-left: 1px solid var(--gd-border); z-index: var(--gd-z-panel); }
+  [data-panel="chat"] #side-chat, [data-panel="files"] #side-files { display: flex; }
+  .side__head { display: flex; align-items: center; gap: var(--gd-space-2); height: 48px; padding: 0 8px 0 var(--gd-space-4); border-bottom: 1px solid var(--gd-border); flex: none; }
+  .side__head h2 { font-size: var(--gd-font-size-md); font-weight: var(--gd-weight-semibold); }
+  .side__head .btn { margin-left: auto; }
+  .side__body { flex: 1; min-height: 0; overflow: hidden; padding: var(--gd-space-4); display: flex; flex-direction: column; gap: 10px; }
+  .side__foot { flex: none; padding: 12px var(--gd-space-4) var(--gd-space-4); border-top: 1px solid var(--gd-border); }
+  .msg { max-width: 86%; padding: 8px 12px; border-radius: 14px; font-size: var(--gd-font-size-base); line-height: var(--gd-line-base); user-select: text; }
+  .msg--them { align-self: flex-start; background: var(--gd-surface-2); border-bottom-left-radius: 4px; }
+  .msg--me { align-self: flex-end; background: var(--gd-brand-subtle); border-bottom-right-radius: 4px; }
+  .msg__meta { display: block; margin-top: 2px; color: var(--gd-text-subtle); font-size: var(--gd-font-size-xs); line-height: var(--gd-line-xs); }
+  .msg--sys { align-self: center; padding: 0; color: var(--gd-text-subtle); font-size: var(--gd-font-size-sm); background: none; }
+  .composer { display: flex; align-items: flex-end; gap: var(--gd-space-2); }
+  .composer .input { height: 40px; }
+  .composer .btn { height: 40px; width: 40px; }
+  .composer + p { margin-top: 6px; color: var(--gd-text-subtle); font-size: var(--gd-font-size-xs); }
+
+  .drop { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 16px 12px; border: 1.5px dashed var(--gd-border-strong); border-radius: var(--gd-radius-lg);
+          text-align: center; color: var(--gd-text-muted); font-size: var(--gd-font-size-base); line-height: var(--gd-line-base); }
+  .drop .i { color: var(--gd-text-subtle); }
+  .xfer { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; column-gap: 10px; align-items: center; padding: 10px 0; border-top: 1px solid var(--gd-border); }
+  .xfer:first-of-type { border-top: 0; }
+  .xfer .avatar { width: 32px; height: 32px; border-radius: 8px; }
+  .xfer__text { min-width: 0; }
+  .xfer__name { font-size: var(--gd-font-size-base); font-weight: var(--gd-weight-semibold); }
+  .xfer__meta { color: var(--gd-text-subtle); font-size: var(--gd-font-size-sm); line-height: var(--gd-line-sm); }
+  .xfer .progress { grid-column: 2 / 4; margin-top: 6px; }
+  .side__foot p { color: var(--gd-text-muted); font-size: var(--gd-font-size-sm); line-height: var(--gd-line-sm); }
+
+  /* ---------- state cards (connecting, waiting, password, reconnecting, ended, rejected) ---------- */
+  .overlay { position: absolute; inset: 0; z-index: var(--gd-z-overlay); display: none; align-items: center; justify-content: center; }
+  .state { display: none; width: 420px; padding: 28px; border-radius: var(--gd-radius-xl); background: var(--gd-surface-1); border: 1px solid var(--gd-border);
+           box-shadow: var(--gd-shadow-xl); text-align: center; }
+  .state .avatar { margin-bottom: var(--gd-space-4); }
+  .state h2 { font-size: var(--gd-font-size-xl); line-height: var(--gd-line-xl); font-weight: var(--gd-weight-semibold); letter-spacing: -0.01em; }
+  .state > p { margin-top: 6px; color: var(--gd-text-muted); }
+  .state__actions { display: flex; justify-content: center; gap: var(--gd-space-2); margin-top: var(--gd-space-5); }
+  .state__actions .btn { min-width: 132px; }
+  .state > .state__alt { margin-top: var(--gd-space-4); font-size: var(--gd-font-size-base); color: var(--gd-text-muted); }
+  .steps { display: inline-flex; flex-direction: column; gap: 8px; margin-top: var(--gd-space-5); text-align: left; font-size: var(--gd-font-size-base); }
+  .steps li { display: flex; align-items: center; gap: 10px; color: var(--gd-text-subtle); }
+  .steps li .i, .steps li .spinner { width: 16px; height: 16px; }
+  .steps li.done { color: var(--gd-text-muted); }
+  .steps li.done .i { color: var(--gd-success-text); stroke-width: 2.4; }
+  .steps li.now { color: var(--gd-text); font-weight: var(--gd-weight-semibold); }
+  .steps li .todo { width: 16px; height: 16px; border-radius: 50%; border: 1.5px solid var(--gd-border-strong); }
+  .steps .spinner { border-width: 2px; }
+  .state .progress { margin-top: var(--gd-space-5); }
+  .state .progress + p { margin-top: 8px; color: var(--gd-text-subtle); font-size: var(--gd-font-size-sm); }
+  .state form { margin-top: var(--gd-space-5); text-align: left; }
+  .state form .input { height: var(--gd-control-lg); padding-right: 44px; font-size: var(--gd-font-size-lg); }
+  .state form .input-group__end { right: 8px; }
+  .state form .check { margin-top: 12px; font-size: var(--gd-font-size-base); color: var(--gd-text-muted); }
+  .state .field__error { display: none; }
+  .summary { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1px; margin-top: var(--gd-space-5); border-radius: var(--gd-radius-md); overflow: hidden; background: var(--gd-border); border: 1px solid var(--gd-border); }
+  .summary div { padding: 10px 8px; background: var(--gd-surface-2); }
+  .summary dt { color: var(--gd-text-subtle); font-size: var(--gd-font-size-sm); line-height: var(--gd-line-sm); }
+  .summary dd { margin-top: 2px; font-weight: var(--gd-weight-semibold); font-variant-numeric: tabular-nums; }
+
+  [data-state="connecting"] .overlay, [data-state="waiting"] .overlay, [data-state="password"] .overlay,
+  [data-state="reconnecting"] .overlay, [data-state="ended"] .overlay, [data-state="rejected"] .overlay { display: flex; }
+  [data-state="connecting"] #st-connecting, [data-state="waiting"] #st-waiting, [data-state="password"] #st-password,
+  [data-state="reconnecting"] #st-reconnecting, [data-state="ended"] #st-ended, [data-state="rejected"] #st-rejected { display: block; }
+  [data-state="password"][data-variant="error"] .state .field__error { display: flex; }
+</style>
+</head>
+<body>
+<div class="viewer">
+  <main class="stage">
+
+    <!-- remote screen -->
+    <div class="remote" role="img" aria-label="Pantalla de Mamá · salón" data-allow-overflow>
+      <div class="rd-sun"></div>
+      <div class="rd-win rd-sheet">
+        <div class="rd-title">Gastos de casa 2026 — Hoja de cálculo<i><b></b><b></b><b></b></i></div>
+        <div class="rd-grid">
+          <span class="h">Concepto</span><span class="h n">Enero</span><span class="h n">Febrero</span><span class="h n">Marzo</span><span class="h n">Abril</span>
+          <span>Alquiler</span><span class="n">650,00</span><span class="n">650,00</span><span class="n">650,00</span><span class="n">650,00</span>
+          <span>Luz</span><span class="n">71,30</span><span class="n">64,12</span><span class="n">58,90</span><span class="n">49,75</span>
+          <span>Agua</span><span class="n">22,40</span><span class="n">22,40</span><span class="n">24,10</span><span class="n">24,10</span>
+          <span>Internet y móvil</span><span class="n">39,90</span><span class="n">39,90</span><span class="n">39,90</span><span class="n">39,90</span>
+          <span>Compra</span><span class="n">312,55</span><span class="n">298,04</span><span class="n">334,81</span><span class="n">301,20</span>
+          <span>Farmacia</span><span class="n">18,20</span><span class="n">9,95</span><span class="n">31,60</span><span class="n">12,35</span>
+          <span>Transporte</span><span class="n">40,00</span><span class="n">40,00</span><span class="n">40,00</span><span class="n">40,00</span>
+          <span class="t">Total</span><span class="n t">1154,35</span><span class="n t">1124,41</span><span class="n t">1179,31</span><span class="n t">1117,30</span>
+          <span></span><span></span><span></span><span></span><span></span>
+          <span></span><span></span><span></span><span></span><span></span>
+          <span></span><span></span><span></span><span></span><span></span>
+          <span></span><span></span><span></span><span></span><span></span>
+          <span></span><span></span><span></span><span></span><span></span>
+        </div>
+      </div>
+      <div class="rd-win rd-notes">
+        <div class="rd-title">Notas<i><b></b><b></b><b></b></i></div>
+        <p><b>Para Lucía, cuando se conecte:</b></p>
+        <p>1. La impresora no imprime desde ayer.<br>2. No encuentro las fotos del cumpleaños.<br>3. ¿Por qué la suma de abril sale distinta?</p>
+        <p>¡Gracias, hija!</p>
+      </div>
+      <div class="rd-dock"><b style="background:#f6b352"></b><b style="background:#5aa9e6"></b><b style="background:#7bc47f"></b><b style="background:#e8707e"></b><b style="background:#9b8fd9"></b><b style="background:#f2f0f5"></b></div>
+      <div class="rd-clock">10:54</div>
+      <svg class="rd-cursor" viewBox="0 0 24 24"><path d="M5 3l5.600 16.500 2.500-6.600 6.600-2.500z" fill="#fff" stroke="#16131c" stroke-width="1.6" stroke-linejoin="round"/></svg>
+    </div>
+
+    <!-- auto-hiding toolbar -->
+    <div class="toolbar-wrap">
+      <div class="toolbar" role="toolbar" aria-label="Controles de la sesión">
+        <span class="tb-btn tb-grip" title="Arrastra para mover la barra"><svg class="i"><use href="#i-grip"/></svg></span>
+        <span class="tb-peer"><span class="dot dot--online"></span><span class="truncate">Mamá · salón</span><small class="num">12:04</small></span>
+        <span class="tb-sep"></span>
+
+        <span class="tb-item">
+          <button class="tb-btn" aria-haspopup="menu" aria-label="Monitor: Pantalla 1" data-pop="monitor"><svg class="i"><use href="#i-monitor"/></svg>1<svg class="i chev"><use href="#i-chevron-down"/></svg></button>
+          <div class="menu" id="m-monitor" role="menu" aria-label="Monitor">
+            <div class="menu__label t-over">Monitor</div>
+            <div class="menu__item" role="menuitemradio" aria-checked="true">Pantalla 1<small class="num">1920 × 1080</small><svg class="i tick"><use href="#i-check"/></svg></div>
+            <div class="menu__item" role="menuitemradio" aria-checked="false">Pantalla 2<small class="num">2560 × 1440</small><svg class="i tick"><use href="#i-check"/></svg></div>
+            <div class="menu__item is-hover" role="menuitemradio" aria-checked="false">Todas las pantallas<svg class="i tick"><use href="#i-check"/></svg></div>
+          </div>
+        </span>
+        <span class="tb-item">
+          <button class="tb-btn" aria-haspopup="menu" aria-label="Calidad: automática" data-pop="quality"><svg class="i"><use href="#i-quality"/></svg><svg class="i chev"><use href="#i-chevron-down"/></svg></button>
+          <div class="menu" id="m-quality" role="menu" aria-label="Calidad" style="min-width:310px">
+            <div class="menu__label t-over">Calidad</div>
+            <div class="menu__item" role="menuitemradio" aria-checked="true">Automática<svg class="i tick"><use href="#i-check"/></svg></div>
+            <div class="menu__item is-hover" role="menuitemradio" aria-checked="false">Nítida<small>mejor para texto</small><svg class="i tick"><use href="#i-check"/></svg></div>
+            <div class="menu__item" role="menuitemradio" aria-checked="false">Fluida<small>mejor para vídeo</small><svg class="i tick"><use href="#i-check"/></svg></div>
+            <div class="menu__item" role="menuitemradio" aria-checked="false">Ahorro de datos<svg class="i tick"><use href="#i-check"/></svg></div>
+            <div class="menu__sep"></div>
+            <div class="menu__item" role="menuitem">Mostrar estadísticas<span class="menu__end"><span class="kbd">Ctrl</span><span class="kbd">Alt</span><span class="kbd">Mayús</span><span class="kbd">S</span></span></div>
+          </div>
+        </span>
+        <span class="tb-item">
+          <button class="tb-btn" aria-haspopup="menu" aria-label="Ajuste de tamaño: ajustar a la ventana" data-pop="fit"><svg class="i"><use href="#i-fit"/></svg><svg class="i chev"><use href="#i-chevron-down"/></svg></button>
+          <div class="menu" id="m-fit" role="menu" aria-label="Ajuste de tamaño" style="min-width:250px">
+            <div class="menu__label t-over">Ajuste de tamaño</div>
+            <div class="menu__item" role="menuitemradio" aria-checked="true">Ajustar a la ventana<svg class="i tick"><use href="#i-check"/></svg></div>
+            <div class="menu__item" role="menuitemradio" aria-checked="false">Tamaño original<small>100 %</small><svg class="i tick"><use href="#i-check"/></svg></div>
+            <div class="menu__item is-hover" role="menuitemradio" aria-checked="false">Rellenar la ventana<svg class="i tick"><use href="#i-check"/></svg></div>
+          </div>
+        </span>
+        <span class="tb-item">
+          <button class="tb-btn is-hover" aria-label="Pantalla completa" data-hover><svg class="i"><use href="#i-fullscreen"/></svg></button>
+          <span class="tooltip" role="tooltip">Pantalla completa<span class="kbd">Ctrl</span><span class="kbd" style="margin-left:3px">Alt</span><span class="kbd" style="margin-left:3px">Mayús</span><span class="kbd" style="margin-left:3px">F</span></span>
+        </span>
+        <span class="tb-sep"></span>
+
+        <span class="tb-item">
+          <button class="tb-btn" aria-haspopup="menu" aria-label="Enviar combinación de teclas" data-pop="keys"><svg class="i"><use href="#i-keyboard"/></svg><svg class="i chev"><use href="#i-chevron-down"/></svg></button>
+          <div class="menu" id="m-keys" role="menu" aria-label="Enviar combinación de teclas" style="min-width:290px">
+            <div class="menu__label t-over">Enviar al equipo remoto</div>
+            <div class="menu__item is-hover" role="menuitem"><span class="keys"><span class="kbd">Ctrl</span><span class="kbd">Alt</span><span class="kbd">Supr</span></span></div>
+            <div class="menu__item" role="menuitem"><span class="keys"><span class="kbd">Alt</span><span class="kbd">Tab</span></span><small>cambiar de ventana</small></div>
+            <div class="menu__item" role="menuitem"><span class="keys"><span class="kbd">Alt</span><span class="kbd">F4</span></span><small>cerrar ventana</small></div>
+            <div class="menu__item" role="menuitem"><span class="keys"><span class="kbd">Ctrl</span><span class="kbd">Mayús</span><span class="kbd">Esc</span></span></div>
+            <div class="menu__item" role="menuitem"><span class="keys"><span class="kbd">Tecla de sistema</span></span><small>Windows / Super / ⌘</small></div>
+            <div class="menu__item" role="menuitem"><span class="keys"><span class="kbd">Impr Pant</span></span></div>
+            <div class="menu__sep"></div>
+            <div class="menu__switch"><span>Enviar los atajos del sistema<small>Alt+Tab, tecla de sistema…</small></span><button class="switch" role="switch" aria-checked="true" aria-label="Enviar los atajos del sistema"></button></div>
+          </div>
+        </span>
+        <span class="tb-item"><button class="tb-btn" aria-label="Portapapeles sincronizado" aria-pressed="true" title="Portapapeles sincronizado"><svg class="i"><use href="#i-clipboard"/></svg></button></span>
+        <span class="tb-item"><button class="tb-btn" aria-label="Archivos" data-panel-btn="files"><svg class="i"><use href="#i-folder"/></svg></button></span>
+        <span class="tb-item"><button class="tb-btn" aria-label="Chat, 1 mensaje nuevo" data-panel-btn="chat"><svg class="i"><use href="#i-chat"/></svg></button><span class="tb-badge" aria-hidden="true">1</span></span>
+        <span class="tb-sep"></span>
+
+        <span class="tb-item">
+          <button class="tb-btn" aria-haspopup="dialog" aria-label="Información de la conexión" data-pop="info" style="color:var(--gd-success-text)"><svg class="i"><use href="#i-lock"/></svg></button>
+          <div class="pop" id="p-info" role="dialog" aria-label="Información de la conexión">
+            <div class="pop__head"><svg class="i i--18"><use href="#i-lock"/></svg>Conexión cifrada de extremo a extremo</div>
+            <div class="sas">
+              <div class="t-over">Código de seguridad</div>
+              <div class="sas__code selectable" aria-label="58 21 07 46"><b>58</b><b>21</b><b>07</b><b>46</b></div>
+              <p>Si la otra persona ve el mismo código en su pantalla, nadie más puede estar escuchando.</p>
+            </div>
+            <dl class="facts">
+              <dt>Tipo de conexión</dt><dd>Directa (P2P)</dd>
+              <dt>Latencia</dt><dd>38 ms</dd>
+              <dt>Imagen</dt><dd>1920 × 1080 · 30 fps · VP9</dd>
+              <dt>Velocidad</dt><dd>2,4 Mb/s</dd>
+              <dt>Duración</dt><dd>12 min 04 s</dd>
+            </dl>
+            <div class="pop__foot"><svg class="i"><use href="#i-shield-check"/></svg>Equipo conocido: su clave coincide con la que recordabas.</div>
+          </div>
+        </span>
+        <button class="btn btn--danger btn--sm"><svg class="i"><use href="#i-exit"/></svg>Desconectar</button>
+        <span class="tb-item"><button class="tb-btn" aria-label="Mantener la barra visible" aria-pressed="false" title="Mantener la barra visible" style="min-width:28px;padding:0 4px"><svg class="i" style="width:15px;height:15px"><use href="#i-pin"/></svg></button></span>
+      </div>
+      <button class="tb-handle" aria-label="Mostrar la barra de la sesión"><svg class="i"><use href="#i-chevron-down"/></svg></button>
+    </div>
+
+    <!-- state cards -->
+    <div class="overlay">
+      <section class="state" id="st-connecting" role="status">
+        <span class="avatar avatar--lg avatar--brand"><svg class="i i--24"><use href="#i-monitor"/></svg></span>
+        <h2>Conectando con Mamá · salón</h2>
+        <p class="id">731 204 968</p>
+        <ul class="steps">
+          <li class="done"><svg class="i"><use href="#i-check"/></svg>Servidor contactado</li>
+          <li class="now"><span class="spinner"></span>Buscando el equipo…</li>
+          <li><span class="todo"></span>Creando la conexión segura</li>
+        </ul>
+        <div class="state__actions"><button class="btn btn--secondary">Cancelar</button></div>
+      </section>
+
+      <section class="state" id="st-waiting" role="status">
+        <span class="avatar avatar--lg avatar--brand"><svg class="i i--24"><use href="#i-user"/></svg></span>
+        <h2>Esperando a que acepten</h2>
+        <p>Hemos avisado a <b>Mamá · salón</b>. La otra persona tiene que aceptar la conexión en su pantalla.</p>
+        <div class="progress"><div class="progress__bar" style="width:68%"></div></div>
+        <p>La solicitud caduca en <span class="num">20 s</span></p>
+        <div class="state__actions"><button class="btn btn--secondary">Cancelar</button></div>
+        <p class="state__alt">¿Tiene acceso desatendido? <button class="btn btn--link">Usar la contraseña</button></p>
+      </section>
+
+      <section class="state" id="st-password">
+        <span class="avatar avatar--lg avatar--brand"><svg class="i i--24"><use href="#i-key"/></svg></span>
+        <h2>Contraseña de acceso</h2>
+        <p><b>Servidor del taller</b> permite conectarse sin que nadie acepte. Escribe su contraseña de acceso desatendido.</p>
+        <form>
+          <div class="field">
+            <label class="sr-only" for="pw">Contraseña de acceso desatendido</label>
+            <div class="input-group">
+              <input class="input" id="pw" type="password" value="taller-2026-azul">
+              <span class="input-group__end"><button type="button" class="btn btn--ghost btn--icon btn--sm is-muted" aria-label="Mostrar contraseña"><svg class="i"><use href="#i-eye"/></svg></button></span>
+            </div>
+            <p class="field__error" role="alert"><svg class="i"><use href="#i-alert"/></svg><span>Contraseña incorrecta. Te quedan 4 intentos.</span></p>
+          </div>
+          <span class="check" role="checkbox" aria-checked="false" tabindex="0"><span class="check__box"><svg class="i"><use href="#i-check"/></svg></span>Recordar la contraseña en este equipo</span>
+        </form>
+        <div class="state__actions"><button class="btn btn--secondary">Cancelar</button><button class="btn btn--primary">Conectar</button></div>
+        <p class="state__alt"><button class="btn btn--link">Pedir que acepten la conexión</button></p>
+      </section>
+
+      <section class="state" id="st-reconnecting" role="status">
+        <span class="spinner spinner--lg" style="margin-bottom:16px"></span>
+        <h2>Reconectando…</h2>
+        <p>Se ha cortado la conexión con <b>Mamá · salón</b>. Lo estamos intentando de nuevo (intento 2 de 5).</p>
+        <div class="state__actions"><button class="btn btn--secondary">Desconectar</button></div>
+      </section>
+
+      <section class="state" id="st-ended">
+        <span class="avatar avatar--lg"><svg class="i i--24"><use href="#i-check"/></svg></span>
+        <h2>Sesión finalizada</h2>
+        <p>Te has desconectado de <b>Mamá · salón</b>.</p>
+        <dl class="summary">
+          <div><dt>Duración</dt><dd>12 min 04 s</dd></div>
+          <div><dt>Archivos</dt><dd>2 enviados</dd></div>
+          <div><dt>Conexión</dt><dd>Directa</dd></div>
+        </dl>
+        <div class="state__actions"><button class="btn btn--secondary">Cerrar</button><button class="btn btn--primary">Volver a conectar</button></div>
+      </section>
+
+      <section class="state" id="st-rejected" role="alert">
+        <span class="avatar avatar--lg avatar--danger"><svg class="i i--24"><use href="#i-x"/></svg></span>
+        <h2>Conexión rechazada</h2>
+        <p><b>Portátil de Andrés</b> no ha aceptado la conexión. Avísale antes de volver a intentarlo.</p>
+        <div class="state__actions"><button class="btn btn--secondary">Cerrar</button><button class="btn btn--primary">Reintentar</button></div>
+      </section>
+    </div>
+  </main>
+
+  <!-- chat panel -->
+  <aside class="side" id="side-chat" aria-label="Chat">
+    <div class="side__head"><svg class="i i--18"><use href="#i-chat"/></svg><h2>Chat</h2><button class="btn btn--ghost btn--icon btn--sm is-muted" aria-label="Cerrar el chat"><svg class="i"><use href="#i-x"/></svg></button></div>
+    <div class="side__body" role="log" aria-live="polite">
+      <div class="msg msg--sys">Sesión iniciada a las 10:42</div>
+      <div class="msg msg--me">Hola, mamá. Ya estoy dentro, ¿me ves mover el ratón?<span class="msg__meta">10:43</span></div>
+      <div class="msg msg--them">¡Sí! Qué bien. La impresora sigue sin imprimir.<span class="msg__meta">Mamá · salón · 10:44</span></div>
+      <div class="msg msg--me">Vale, te paso el instalador y lo arreglo yo. No toques nada un momento 🙂<span class="msg__meta">10:45</span></div>
+      <div class="msg msg--them">De acuerdo. Te dejo las fotos apuntadas en la nota.<span class="msg__meta">Mamá · salón · 10:53</span></div>
+    </div>
+    <div class="side__foot">
+      <div class="composer">
+        <input class="input is-focus" placeholder="Escribe un mensaje" aria-label="Escribe un mensaje">
+        <button class="btn btn--primary btn--icon" aria-label="Enviar"><svg class="i i--18"><use href="#i-send"/></svg></button>
+      </div>
+      <p><span class="kbd">Intro</span> envía · <span class="kbd">Mayús</span> <span class="kbd">Intro</span> salto de línea</p>
+    </div>
+  </aside>
+
+  <!-- file-transfer panel -->
+  <aside class="side" id="side-files" aria-label="Archivos">
+    <div class="side__head"><svg class="i i--18"><use href="#i-folder"/></svg><h2>Archivos</h2><button class="btn btn--ghost btn--icon btn--sm is-muted" aria-label="Cerrar archivos"><svg class="i"><use href="#i-x"/></svg></button></div>
+    <div class="side__body">
+      <div class="drop">
+        <svg class="i i--24"><use href="#i-upload"/></svg>
+        <span>Arrastra aquí los archivos para enviarlos a <b>Mamá · salón</b></span>
+        <button class="btn btn--secondary btn--sm">Elegir archivos…</button>
+      </div>
+      <div>
+        <div class="xfer">
+          <span class="avatar avatar--brand"><svg class="i"><use href="#i-upload"/></svg></span>
+          <div class="xfer__text"><div class="xfer__name truncate">instalador-impresora.zip</div><div class="xfer__meta num">Enviando 62 % · quedan 6 s</div></div>
+          <button class="btn btn--ghost btn--icon btn--sm is-muted" aria-label="Cancelar envío"><svg class="i"><use href="#i-x"/></svg></button>
+          <div class="progress" role="progressbar" aria-valuenow="62" aria-valuemin="0" aria-valuemax="100"><div class="progress__bar" style="width:62%"></div></div>
+        </div>
+        <div class="xfer">
+          <span class="avatar"><svg class="i"><use href="#i-download"/></svg></span>
+          <div class="xfer__text"><div class="xfer__name truncate">fotos-cumpleaños.zip</div><div class="xfer__meta num t-success">Recibido · 112 MB</div></div>
+          <button class="btn btn--ghost btn--icon btn--sm is-muted" aria-label="Mostrar en la carpeta" title="Mostrar en la carpeta"><svg class="i"><use href="#i-folder"/></svg></button>
+        </div>
+        <div class="xfer">
+          <span class="avatar"><svg class="i"><use href="#i-upload"/></svg></span>
+          <div class="xfer__text"><div class="xfer__name truncate">guia-rapida.pdf</div><div class="xfer__meta num t-success">Enviado · 212 kB</div></div>
+          <span></span>
+        </div>
+        <div class="xfer">
+          <span class="avatar avatar--danger"><svg class="i"><use href="#i-alert"/></svg></span>
+          <div class="xfer__text"><div class="xfer__name truncate">copia-completa.iso</div><div class="xfer__meta t-danger">No se pudo enviar: no hay espacio en el otro equipo.</div></div>
+          <button class="btn btn--ghost btn--icon btn--sm is-muted" aria-label="Reintentar" title="Reintentar"><svg class="i"><use href="#i-refresh"/></svg></button>
+        </div>
+      </div>
+    </div>
+    <div class="side__foot"><p>Lo que recibes se guarda en <b>Descargas/GalmaDesk</b>. <button class="btn btn--link t-caption">Cambiar carpeta</button></p></div>
+  </aside>
+</div>
+
+<script src="assets/sprite.js"></script>
+<script>
+  // demo-only: reflect the open popover / panel on its trigger button, mark the wrong-password field
+  var d = document.documentElement.dataset;
+  document.querySelectorAll('[data-pop]').forEach(function (b) { if (b.dataset.pop === d.popover) b.setAttribute('aria-expanded', 'true'); });
+  document.querySelectorAll('[data-panel-btn]').forEach(function (b) { if (b.dataset.panelBtn === d.panel) b.setAttribute('aria-pressed', 'true'); });
+  if (d.popover || d.panel) document.querySelectorAll('[data-hover]').forEach(function (b) { b.classList.remove('is-hover'); });
+  if (d.panel === 'chat') document.querySelector('.tb-badge').style.display = 'none';
+  if (d.state === 'password') { var pw = document.getElementById('pw'); pw.classList.add('is-focus'); if (d.variant === 'error') { pw.setAttribute('aria-invalid', 'true'); pw.value = 'taller-2025'; } }
+</script>
+</body>
+</html>

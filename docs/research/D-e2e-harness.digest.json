@@ -1,0 +1,268 @@
+{
+ "summary": "Built and validated a reusable e2e harness in <spikes>/D-e2e-harness: an Electron 45.8.2 sample app, TypeScript helpers (Xvfb/openbox lifecycle, X11 screenshots, xdotool, Electron launch, Chromium input sink), one Playwright fixture (`stage`), five spec files and a vitest unit test.\n\n`npm test` (vitest, then `playwright test` with 1 worker) passes here in 11-12 s wall: 3 unit tests, 11 e2e passed, 1 skipped (a deliberate-failure demo). Final stability runs with --repeat-each were 66/66 and 44/44. Six sources of flakiness surfaced on the way; each was measured and is fixed in the helpers (see pitfalls).\n\nHeadline results:\n- Two Electron instances run concurrently on two Xvfb displays with separate profiles; both launch in 203-237 ms.\n- Local @playwright/test 1.66.1 and the global Playwright 1.63.0 both drive Electron 45; the global one only with `executablePath`.\n- OS-level input (xdotool) is verified independently against a headed Chromium page and against an Electron window, with screen coordinates measured from a real pointer event.\n- openbox is required: without a window manager fullscreen, maximize, minimize, always-on-top and focus hand-over silently do nothing.\n- Electron fetches a spellcheck dictionary from redirector.gvt1.com by default; only `session.setSpellCheckerLanguages([])` stopped it.\n\nThere is no REPORT.md: this agent's standing instructions prohibit writing report .md files. The full detail is in this output, in the code comments, and as raw command output under logs/. Linux only; nothing was tested on Windows or macOS.",
+ "recommendation": "Use @playwright/test for e2e and vitest for unit tests, exactly as laid out in the spike directory (copy e2e/helpers, e2e/fixtures.ts, playwright.config.ts, vitest.config.ts).\n\n1. Dependencies (devDependencies): @playwright/test 1.66.1, electron 45.8.2, vitest 5.1.2 (pulls vite 8.4.6), typescript 7.1.2, @types/node ^22. Install with PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 (already set in this container). Electron tests need no Playwright browser.\n\n2. Scripts: \"test:unit\": \"vitest run\", \"test:e2e\": \"playwright test\", \"test\": \"npm run test:unit && npm run test:e2e\", \"typecheck\": \"tsc --noEmit\". For an electron-vite project run `electron-vite build` before test:e2e.\n\n3. playwright.config.ts: testDir './e2e', testMatch '**/*.spec.ts', workers 1, fullyParallel false, timeout 60_000, expect.timeout 10_000, retries 0 (1 in CI), outputDir 'artifacts/test-results', preserveOutput 'failures-only', use { screenshot: 'only-on-failure', trace: 'off', video: 'off', actionTimeout: 10_000 }. vitest.config.ts: include ['src/**/*.test.ts'], exclude [...configDefaults.exclude, 'e2e/**']. Naming rule: unit = *.test.ts, e2e = *.spec.ts.\n\n4. Per test, per instance, start a fresh display: `Xvfb :N -screen 0 1280x800x24 -nolisten tcp -noreset -displayfd 3` (readiness = display number written to fd 3), then `openbox --sm-disable` (ready when root property _NET_SUPPORTING_WM_CHECK exists). Always run openbox.\n\n5. Launch each instance with:\n`_electron.launch({ args: ['.', '--user-data-dir=' + dir], cwd: repoRoot, env: { ...process.env, DISPLAY: ':N', GALMADESK_E2E: '1', GALMADESK_USER_DATA: dir, GALMADESK_SERVER_URL: url }, timeout: 30_000 })`\n- No `executablePath` for dev builds, so Playwright injects its loader. Do not pass --no-sandbox or strip NODE_OPTIONS yourself; Playwright does both.\n- Use '.' or the app directory (package.json \"main\" -> out/main/index.js), not the script path.\n- Put the profile in `testInfo.outputPath('profile-<label>')`.\n- Take `const proc = app.process()` right after launch.\n- Race `app.firstWindow()` against `proc.once('exit')`.\n- Close with `app.close()`.\n\n6. Windows and main process: `app.firstWindow()`, `app.windows()`, `app.waitForEvent('window')` for new BrowserWindows, `app.browserWindow(page)` for the BrowserWindow handle, `app.evaluate(({ app, BrowserWindow, screen }) => ...)` for main-process code.\n\n7. OS-level input verification:\n- Before keyboard input, wait for `BrowserWindow.isFocused()` and for the target element to be `document.activeElement`.\n- Element screen position in Electron = `win.getContentBounds()` + `getBoundingClientRect()`, times scaleFactor.\n- In a headed Chromium, calibrate the content origin from a trusted mousemove (`screenX - clientX`).\n- Keep typed text to the US layout, or pre-map extra keysyms with xmodmap before the target starts (`addKeysyms`).\n\n8. Hooks the app must expose:\n- Env configuration: GALMADESK_E2E, GALMADESK_USER_DATA, GALMADESK_SERVER_URL, and a window-bounds override.\n- Every native dialog behind one wrapper that, in E2E mode, returns queued answers and records calls (`globalThis.__galmaE2E`), defaulting to the deny answer.\n- uncaughtException and unhandledRejection handlers that log and `app.exit(non-zero)`.\n- `session.defaultSession.setSpellCheckerLanguages([])` at startup.\n- Its own main-process log file (suggested; not built in this spike).\n\n9. Keep Chromium flags at their defaults in e2e. `--disable-gpu` only removes log noise here, and its effect on screen capture and WebRTC was not tested.",
+ "verifiedFacts": [
+  {
+   "claim": "Runtime stack used: Electron 45.8.2 (Chrome 156.0.8078.159, Node 24.24.0), @playwright/test and playwright-core 1.66.1, vitest 5.1.2, vite 8.4.6, typescript 7.1.2, host Node v22.24.0, xvfb 21.1.12, openbox 3.6.1, xdotool 3.20160805.1, ImageMagick 6.9.12.98, ffmpeg 6.1.1.",
+   "evidence": "<spikes>/D-e2e-harness/logs/17-versions.log",
+   "how": "executed",
+   "platform": "linux"
+  },
+  {
+   "claim": "Local Playwright 1.66.1 drives two Electron 45.8.2 instances concurrently, each on its own Xvfb display (:140 1280x800, :141 1024x768) with its own --user-data-dir. Both were up in 203-237 ms; an X11 query by pid showed each process's windows only on its own display.",
+   "evidence": "logs/03-pw-electron.log and logs/03-pw-electron-close.log (probes/03-pw-electron.ts); e2e/two-instances.spec.ts passes",
+   "how": "executed",
+   "platform": "linux"
+  },
+  {
+   "claim": "The global Playwright 1.63.0 also drives Electron 45.8.2, but only with executablePath: require('electron'). Without it launch fails with 'Electron executablePath not found!', because electron is not resolvable from /opt/node-tools/node_modules.",
+   "evidence": "logs/03-pw-electron.log, sections 'global exe' (RESULT OK in the rerun) and 'global loader' (error box)",
+   "how": "executed",
+   "platform": "linux"
+  },
+  {
+   "claim": "Playwright's Electron launcher prepends --inspect=0 --remote-debugging-port=0, adds --no-sandbox on Linux unless chromiumSandbox is true, and deletes NODE_OPTIONS from the child env (1.66.1 also deletes ELECTRON_RUN_AS_NODE). It injects `-r loader.js` only when no executablePath is given.",
+   "evidence": "node_modules/playwright-core/lib/coreBundle.js around lines 46965-47085 (1.66.1); /opt/node-tools/node_modules/playwright-core/lib/coreBundle.js (1.63.0, same logic)",
+   "how": "read-source",
+   "platform": "all"
+  },
+  {
+   "claim": "The loader strips Playwright's arguments from process.argv, appends Chromium switches (among them disable-dev-shm-usage, disable-background-timer-throttling, disable-renderer-backgrounding, enable-unsafe-swiftshader) and defers the app 'ready' event until Playwright has attached.",
+   "evidence": "node_modules/playwright-core/lib/server/electron/loader.js",
+   "how": "read-source",
+   "platform": "all"
+  },
+  {
+   "claim": "Observed effect of the two launch modes: without executablePath the app's argv is clean and the extra switches are set; with executablePath argv contains --no-sandbox --inspect=0 --remote-debugging-port=0 and none of the extra switches. In both modes the main process sees no NODE_OPTIONS.",
+   "evidence": "logs/03-pw-electron.log, the '#0 main:' lines (playwrightLoader function vs undefined; nodeOptions null)",
+   "how": "executed",
+   "platform": "linux"
+  },
+  {
+   "claim": "Electron honours --user-data-dir=<dir>: app.getPath('userData') equals it. Without an override the profile is ~/.config/<package.json name>, which two instances would share.",
+   "evidence": "logs/02-direct-run.log, logs/03-pw-electron.log, logs/16-launch-forms.log",
+   "how": "executed",
+   "platform": "linux"
+  },
+  {
+   "claim": "Launch forms differ in what the app sees. A directory or '.' gives name and version from that package.json. A script path (like out/main/index.js) gives name 'Electron', version 45.8.2, appPath = the script's folder and userData ~/.config/Electron.",
+   "evidence": "logs/16-launch-forms.log (probes/16-launch-forms.ts)",
+   "how": "executed",
+   "platform": "linux"
+  },
+  {
+   "claim": "firstWindow(), windows(), waitForEvent('window'), browserWindow(page), app.evaluate() with the electron module as first argument, page.screenshot() and ipcRenderer.invoke round trips all work on Electron 45 with Playwright 1.66.1.",
+   "evidence": "e2e/two-instances.spec.ts (4 tests pass); logs/25-npm-test-final.log",
+   "how": "executed",
+   "platform": "linux"
+  },
+  {
+   "claim": "app.close() quits the app cleanly: exit code 0, 'close' event fired, 25-51 ms, no windows left. After close, app.process() throws TypeError \"Cannot read properties of undefined (reading '_object')\".",
+   "evidence": "logs/03-pw-electron-close.log; logs/08-startup-gpu-logging.log; test 'clean shutdown' in e2e/two-instances.spec.ts",
+   "how": "executed",
+   "platform": "linux"
+  },
+  {
+   "claim": "Startup timing over 8 launches: _electron.launch() median 149 ms (144-164), plus first window and DOMContentLoaded 157 ms, plus first-contentful-paint 225 ms, close 49 ms. Plain electron shows a visible window after about 171 ms warm; the very first run took 1147 ms because the binary was unpacked from the download cache.",
+   "evidence": "logs/08-startup-gpu-logging.log, logs/02-direct-run.log",
+   "how": "executed",
+   "platform": "linux"
+  },
+  {
+   "claim": "Xvfb started from Node with -displayfd is ready in 18-20 ms, openbox in 33 ms, and both stop in 5 ms. A full-display PNG of 1280x800 takes 51 ms with `import -window root`, 36 ms with `xwd | convert`, 197 ms with ffmpeg x11grab. page.screenshot of an Electron window takes 36-52 ms.",
+   "evidence": "logs/01-xvfb.log, logs/03-pw-electron.log; helpers e2e/helpers/xvfb.ts and e2e/helpers/x11.ts",
+   "how": "executed",
+   "platform": "linux"
+  },
+  {
+   "claim": "Without a window manager: placement, setBounds, focus of a single window and xdotool input work. setFullScreen(true) flips isFullScreen() but the bounds stay 640x480; maximize and minimize do nothing; setAlwaysOnTop(true) reports true but another window still covers it; when the focused window closes, the remaining one does not get focus and OS keystrokes are lost.",
+   "evidence": "logs/04-wm.log (no-wm section); second test in e2e/window-manager.spec.ts",
+   "how": "executed",
+   "platform": "linux"
+  },
+  {
+   "claim": "With openbox all of those work: fullscreen gives bounds 0,0,1280x800; maximize gives 0,19,1280x781; minimize and restore work; always-on-top is enforced (_NET_WM_STATE_ABOVE); focus returns to the remaining window. getBounds() equals getContentBounds() equals the X client window, placed where requested; frame extents 1,1,20,5 lie outside it.",
+   "evidence": "logs/04-wm.log (openbox section); first test in e2e/window-manager.spec.ts",
+   "how": "executed",
+   "platform": "linux"
+  },
+  {
+   "claim": "A headed Chromium works as an independent input observer with local Playwright 1.66.1. Playwright's own browser (chromium-1260) is not installed, so the helper falls back to executablePath /opt/pw-browsers/chromium (Chrome for Testing 159.0.8154.112). Launch takes about 230-250 ms and --window-position/--window-size are honoured.",
+   "evidence": "logs/05-chromium-sink.log; e2e/helpers/sink.ts",
+   "how": "executed",
+   "platform": "linux"
+  },
+  {
+   "claim": "Content origin of the Chromium page in screen coordinates: measured from a trusted mousemove it is (120,177) without a WM and (124,177) with openbox. Deriving it from window metrics gives (124,181) under openbox, 4 px too low.",
+   "evidence": "logs/05-chromium-sink.log, lines 'content origin from metrics … calibrated …'",
+   "how": "executed",
+   "platform": "linux"
+  },
+  {
+   "claim": "For an Electron window, getContentBounds() plus getBoundingClientRect() gives exact screen coordinates: a real pointer event at the computed centre reports matching screenX/screenY and clientX/clientY.",
+   "evidence": "third test in e2e/os-input.spec.ts; elementScreenRect in e2e/helpers/app.ts",
+   "how": "executed",
+   "platform": "linux"
+  },
+  {
+   "claim": "xdotool input arrives as trusted DOM events with exact coordinates: move, left click, ASCII typing (20/20 runs), ctrl+a and BackSpace, wheel (button 5 gives deltaY +120, button 4 gives -120), right click (contextmenu, button 2), double click, and drag with exact mousedown/mouseup positions.",
+   "evidence": "e2e/os-input.spec.ts (both Chromium variants pass); logs/05-chromium-sink.log; logs/12-nonascii-typing.log",
+   "how": "executed",
+   "platform": "linux"
+  },
+  {
+   "claim": "OS-level keys typed right after launch are lost: 0 of 8 runs received all of 'abc', with or without openbox, even after waiting for BrowserWindow.isFocused(). Waiting until the input is document.activeElement gave 8 of 8.",
+   "evidence": "logs/07-first-key.log (probes/07-first-key.ts); waitForKeyboardFocus in e2e/helpers/app.ts",
+   "how": "executed",
+   "platform": "linux"
+  },
+  {
+   "claim": "`xdotool type` drops characters that are not on the keyboard layout at any delay: 'ñ€ß' arrived intact in 16, 18 and 19 of 20 runs in Chromium and 11, 14 and 14 of 20 in Electron (delays 15, 50, 150 ms). With the keysyms mapped to spare keycodes by xmodmap before the target starts it was 20 of 20 in both.",
+   "evidence": "logs/12-nonascii-typing.log, logs/13-nonascii-premapped.log; addKeysyms in e2e/helpers/x11.ts",
+   "how": "executed",
+   "platform": "linux"
+  },
+  {
+   "claim": "In the C locale `xdotool type` rejects non-ASCII text with 'Invalid multi-byte sequence encountered'; LC_ALL=C.UTF-8 fixes it (the locale C.utf8 is present in the container).",
+   "evidence": "first run of probes/05-chromium-sink.ts (error text quoted in the xdotool helper comment in e2e/helpers/x11.ts)",
+   "how": "executed",
+   "platform": "linux"
+  },
+  {
+   "claim": "After a double click selects something, a mousedown plus move inside the selection starts a native drag-and-drop and the page never receives mouseup. With user-select:none and dragstart preventDefault on the sink page all drag variants deliver mouseup.",
+   "evidence": "logs/06-drag-and-tree.log and the comment in e2e/helpers/sink.ts",
+   "how": "executed",
+   "platform": "linux"
+  },
+  {
+   "claim": "The @playwright/test runner loads ESM TypeScript specs and helpers that import each other with .ts extensions, with no build step. `tsc --noEmit` (TypeScript 7.1.2, allowImportingTsExtensions, erasableSyntaxOnly) type-checks them in about 0.4 s. Node 22.24.0 runs the same helper files directly (process.features.typescript is 'strip').",
+   "evidence": "logs/25-npm-test-final.log; tsconfig.json; logs/01-xvfb.log (helper run by plain node)",
+   "how": "executed",
+   "platform": "linux"
+  },
+  {
+   "claim": "Single command and timing: `npm test` runs vitest (1 file, 3 tests, about 115 ms) and then playwright (11 passed, 1 skipped, 10.1-10.5 s) in 11-12 s wall. Stability: 66/66 and 44/44 with --repeat-each 6 and 4, under a load average of about 5.",
+   "evidence": "logs/25-npm-test-final.log, logs/24-e2e-repeat6-final.log, logs/27-e2e-repeat4-final.log",
+   "how": "executed",
+   "platform": "linux"
+  },
+  {
+   "claim": "The runners need explicit separation. With an empty vitest config, vitest loads e2e/*.spec.ts and fails with 'Playwright Test did not expect test.describe() to be called here'. With include src/**/*.test.ts it runs only the unit file, and `playwright test --list` shows only the e2e files.",
+   "evidence": "logs/15-vitest-default-patterns.log, logs/13-vitest.log, logs/14-playwright-list.log",
+   "how": "executed",
+   "platform": "linux"
+  },
+  {
+   "claim": "On failure, `screenshot: 'only-on-failure'` captures every open Electron window by itself (test-failed-1..3.png for three windows of two apps), and the `stage` fixture adds a full-display PNG per X display and a log per instance. With trace switched on a trace.zip is produced for an Electron test.",
+   "evidence": "artifacts/failure-demo-results/ (kept), logs/26-failure-demo-final.log, artifacts/trace-demo-results/",
+   "how": "executed",
+   "platform": "linux"
+  },
+  {
+   "claim": "Listeners on app.process().stdout/stderr and app.on('console') only see output produced after launch() resolves; the '[main] ready' line printed in the ready handler was not captured. DEBUG=pw:browser prints every line from process start. `--enable-logging=file --log-file=<path>` wrote a Chromium log that included renderer console output.",
+   "evidence": "logs/08-startup-gpu-logging.log ('[log capture]' section), logs/09a-debug-pw-browser.log",
+   "how": "executed",
+   "platform": "linux"
+  },
+  {
+   "claim": "GPU flags: by default about 0.8 'Exiting GPU process due to errors during initialization' and 1.8 ERROR lines per launch. --disable-gpu gives 0 errors at the same speed and the same feature status (all software). --use-gl=angle --use-angle=swiftshader enables gpu_compositing and webgl but first paint rises from about 225 ms to about 627 ms.",
+   "evidence": "logs/08-startup-gpu-logging.log",
+   "how": "executed",
+   "platform": "linux"
+  },
+  {
+   "claim": "A main process that fails at startup without handlers leaves no window and firstWindow() runs into its timeout. With handlers that log and call app.exit(70): a synchronous throw makes launch() reject with 'Process failed to launch!' in about 104 ms; a rejection after ready ends the process with code 70 in about 200 ms.",
+   "evidence": "logs/09b-broken-app.log; e2e/startup-failure.spec.ts (40/40 passes with --repeat-each 20); probes/broken-app/main.js",
+   "how": "executed",
+   "platform": "linux"
+  },
+  {
+   "claim": "Electron requests https://redirector.gvt1.com/edgedl/chrome/dict/en-us-10-2.bdic on its own. webPreferences.spellcheck=false and session.setSpellCheckerEnabled(false) did not stop it; session.defaultSession.setSpellCheckerLanguages([]) did. A 4-second net log of the headed Chromium sink showed no outbound hosts.",
+   "evidence": "logs/15-spellcheck-session.log, logs/14-netlog.log (Chromium --log-net-log files under artifacts/)",
+   "how": "executed",
+   "platform": "linux"
+  },
+  {
+   "claim": "Electron's documentation states that it downloads hunspell dictionaries from the Chromium CDN by default and that this does not happen on macOS, where the OS spellchecker is used.",
+   "evidence": "node_modules/electron/electron.d.ts lines 14459-14477 (Session.setSpellCheckerDictionaryDownloadURL)",
+   "how": "read-docs",
+   "platform": "all"
+  },
+  {
+   "claim": "Native dialogs can be kept out of e2e runs with a main-process hook: the sample app routes its confirm dialog through a wrapper that, when GALMADESK_E2E=1, returns answers queued by the test via app.evaluate and records each call, defaulting to the deny button.",
+   "evidence": "sample-app/main.js (confirmDialog, __galmaE2E); test 'native dialogs are replaced by a test hook' in e2e/two-instances.spec.ts",
+   "how": "executed",
+   "platform": "linux"
+  }
+ ],
+ "pitfalls": [
+  "openbox is not optional. On a bare Xvfb, fullscreen, maximize, minimize, always-on-top and focus hand-over silently do nothing while Electron's own getters (isFullScreen, isAlwaysOnTop) still report success.",
+  "Keys injected at OS level right after launch are lost (0/8). BrowserWindow.isFocused() is not a sufficient signal; wait until the target element is document.activeElement (helper waitForKeyboardFocus).",
+  "document.hasFocus() was true in a window that Electron reported as unfocused, so do not use it as an OS-focus signal under Playwright. The cause (Playwright focus emulation) is my inference.",
+  "`xdotool type` is unreliable for characters outside the keyboard layout at any delay (11-19 of 20). Keep OS-typed test text to US ASCII or pre-map keysyms with xmodmap before the target starts. xdotool also needs LC_ALL=C.UTF-8 for non-ASCII arguments. The product's own injector may face the same race on X11; that part is inferred, not tested.",
+  "For pre-mapped non-layout keys the DOM `key` is correct ('ñ') but `code` is empty. Without pre-mapping both were empty. Assert on the input value, not on key/code.",
+  "mousemove events are coalesced per frame (5 OS moves produced 2-3 DOM events). Assert final positions and 'at least one move with the button held', never counts.",
+  "A double click followed by a drag in the same area starts a native drag-and-drop and the page never sees mouseup. Test targets need user-select:none and a dragstart preventDefault.",
+  "Window metrics (screenX/Y, outer minus inner size) give the wrong content origin for a headed Chromium under a window manager (4 px off with openbox). Calibrate with a real pointer event, and retry the pointer nudge: a single move made before the window is mapped is never delivered (1 failure in 66 runs before the retry was added).",
+  "app.process() throws after app.close(). Take the ChildProcess handle right after launch.",
+  "Output printed by the main process before _electron.launch() resolves cannot be captured from the test. Use DEBUG=pw:browser for debugging and an app-side log file for artifacts.",
+  "`await locator.click()` on a button that closes its own window can reject with 'Target page, context or browser has been closed' (seen once under load). Use the clickToClose helper.",
+  "An app that dies at startup surfaces in two shapes depending on timing: launch() rejects with the process output, or launch() resolves and the process exits. Without fatal handlers in the app it is neither: no window, and the test waits out the firstWindow timeout.",
+  "With `executablePath` Playwright does not inject its loader: 'ready' is not deferred, none of its Chromium switches are applied, and the app sees --inspect=0 and --remote-debugging-port=0 in process.argv. The app's own argument parsing must tolerate them.",
+  "Passing the built script (out/main/index.js) instead of the project directory changes app.getName() to 'Electron', app.getVersion() to Electron's version and the default userData folder.",
+  "Two instances without separate userData directories share ~/.config/<name>. Always pass a per-instance directory.",
+  "Temp profiles removed right after a failed launch can be re-created by the dying process (one empty folder was left in /tmp). Keeping profiles in the test's output folder with preserveOutput 'failures-only' avoids that and keeps the profile of a failed test.",
+  "vitest's default include pattern picks up e2e/*.spec.ts and crashes on Playwright's test API. The include/exclude in vitest.config.ts is required.",
+  "The global Playwright 1.63.0 cannot resolve `electron` by itself, and inside a project with a local install `require('playwright')` resolves to the local 1.66.1, not the global one.",
+  "Local Playwright 1.66.1 expects chromium-1260, which this container does not have. A headed Chromium sink needs executablePath /opt/pw-browsers/chromium here, which pairs Playwright 1.66.1 with Chrome 159; it worked for everything tested.",
+  "Playwright's loader disables background throttling and renderer backgrounding, so timing-sensitive behaviour (minimised or occluded windows, WebRTC when hidden) differs from production in e2e runs. A minimised window still reported visibilityState 'visible'.",
+  "Electron's stderr is noisy in a container (D-Bus connection errors, GPU process init failure). The launch helper filters the D-Bus lines; do not assert on an empty stderr.",
+  "Process cleanup: Playwright kills its Electron children when the test process dies, and the Xvfb helper kills its servers on process exit. After one probe crashed mid-run nothing was left running, but one temp profile folder was."
+ ],
+ "artifacts": [
+  "<spikes>/D-e2e-harness/e2e/helpers/app.ts",
+  "<spikes>/D-e2e-harness/e2e/helpers/xvfb.ts",
+  "<spikes>/D-e2e-harness/e2e/helpers/x11.ts",
+  "<spikes>/D-e2e-harness/e2e/helpers/sink.ts",
+  "<spikes>/D-e2e-harness/e2e/fixtures.ts",
+  "<spikes>/D-e2e-harness/playwright.config.ts",
+  "<spikes>/D-e2e-harness/vitest.config.ts",
+  "<spikes>/D-e2e-harness/package.json",
+  "<spikes>/D-e2e-harness/tsconfig.json",
+  "<spikes>/D-e2e-harness/e2e/two-instances.spec.ts",
+  "<spikes>/D-e2e-harness/e2e/os-input.spec.ts",
+  "<spikes>/D-e2e-harness/e2e/window-manager.spec.ts",
+  "<spikes>/D-e2e-harness/e2e/startup-failure.spec.ts",
+  "<spikes>/D-e2e-harness/e2e/failure-demo.spec.ts",
+  "<spikes>/D-e2e-harness/sample-app/main.js",
+  "<spikes>/D-e2e-harness/sample-app/preload.js",
+  "<spikes>/D-e2e-harness/sample-app/home.html",
+  "<spikes>/D-e2e-harness/src/device-id.test.ts",
+  "<spikes>/D-e2e-harness/logs/25-npm-test-final.log",
+  "<spikes>/D-e2e-harness/logs/24-e2e-repeat6-final.log",
+  "<spikes>/D-e2e-harness/logs/27-e2e-repeat4-final.log",
+  "<spikes>/D-e2e-harness/logs/03-pw-electron.log",
+  "<spikes>/D-e2e-harness/logs/04-wm.log",
+  "<spikes>/D-e2e-harness/logs/05-chromium-sink.log",
+  "<spikes>/D-e2e-harness/logs/07-first-key.log",
+  "<spikes>/D-e2e-harness/logs/08-startup-gpu-logging.log",
+  "<spikes>/D-e2e-harness/logs/12-nonascii-typing.log",
+  "<spikes>/D-e2e-harness/logs/13-nonascii-premapped.log",
+  "<spikes>/D-e2e-harness/logs/15-spellcheck-session.log",
+  "<spikes>/D-e2e-harness/logs/16-launch-forms.log",
+  "<spikes>/D-e2e-harness/logs/17-versions.log",
+  "<spikes>/D-e2e-harness/artifacts/failure-demo-results",
+  "<spikes>/D-e2e-harness/probes"
+ ],
+ "openQuestions": [
+  "Windows and macOS were not tested at all. The Xvfb, openbox and xdotool parts are Linux-only; how to verify OS-level input and drive two instances on the other platforms is open.",
+  "Packaged builds were not tested. From the launcher source, Playwright needs the binary to accept --inspect and --remote-debugging-port, so a release build with the Node inspect fuse turned off could probably not be driven this way; that is an inference.",
+  "The proxy reported refused connections to www.google.com during several of my runs. Other agents were running Electron at the same time, and a 4-second net log of one Electron launch and one Chromium sink showed no such request, so the origin is not established.",
+  "Whether --disable-gpu (or the SwiftShader flags) affects desktopCapturer or WebRTC encoding was not tested here; I only measured startup time and log noise.",
+  "Running with more than one worker was not exercised. The fixture gives each worker its own block of ten display numbers (GALMADESK_E2E_DISPLAY_BASE + parallelIndex*10), but pointer and focus are per display and signaling ports would also need separating.",
+  "In a CI where `npx playwright install chromium` is allowed, the sink would use the matching chromium-1260; that path was not run here. An Electron window can serve as the input observer instead and needs no browser download (third test in e2e/os-input.spec.ts).",
+  "Video of a whole display for failed tests (ffmpeg x11grab as a recorder) was not built; only single frames were captured.",
+  "I did not check whether the product's native injector (Spike B) handles non-layout characters the same way xdotool does; if it remaps keycodes per character the measured drop rate would apply to it.",
+  "The e2e launch helper sets GALMADESK_SPELLCHECK_SESSION=nolangs, a switch of the sample app only. The real app needs to call session.defaultSession.setSpellCheckerLanguages([]) itself, and I did not test sessions other than the default one (partitions)."
+ ]
+}

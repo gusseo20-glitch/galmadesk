@@ -1,0 +1,138 @@
+# GalmaDesk installers: builds and uploads the packages for Linux, Windows and macOS.
+#
+# STATUS: this workflow has NEVER run on a GitHub Actions runner.
+#   - Linux leg: the same npm scripts were executed locally in a Linux container (AppImage + deb built,
+#     started under Xvfb + openbox, fuses and native modules checked).
+#   - Windows leg: the installers were only CROSS-BUILT on Linux (never built or started on Windows).
+#     Building natively on windows-latest, as done here, is unverified.
+#   - macOS leg: never executed anywhere (dmg/zip cannot be built on Linux). Expect to fix things on
+#     the first run: ad-hoc signing ("identity: -"), hardened runtime + entitlements, both archs.
+# The binaries are NOT code-signed and NOT notarized (see README.md, "Avisos al instalar").
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      default_server:
+        description: 'Default signaling server baked into the build (wss://host/ws). Empty = none.'
+        required: false
+        default: ''
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  NODE_VERSION: '24' # Electron 45 embeds Node 24; the tooling needs Node >= 22.12
+  # optional build-time default server; scripts/dist.mjs validates it and passes it to electron-vite
+  GALMADESK_DEFAULT_SERVER: ${{ inputs.default_server || vars.GALMADESK_DEFAULT_SERVER || '' }}
+  # never pick up a signing identity by accident; real signing is configured explicitly (see below)
+  CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+
+jobs:
+  package:
+    name: package (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: linux-x64
+            os: ubuntu-latest
+            dist: dist:linux
+            release_exe: release/linux-unpacked/galmadesk
+            fuse_target: release/linux-unpacked/galmadesk
+            # GitHub's Ubuntu images restrict unprivileged user namespaces, and an unpacked tree has
+            # no setuid chrome-sandbox: the smoke run needs --no-sandbox (the .deb sets it up itself)
+            app_args: --no-sandbox
+            x: xvfb-run -a
+          - name: windows-x64
+            os: windows-latest
+            dist: dist:win
+            release_exe: release/win-unpacked/GalmaDesk.exe
+            fuse_target: release/win-unpacked/GalmaDesk.exe
+            app_args: ''
+            x: ''
+          - name: macos
+            os: macos-latest # Apple Silicon runner; builds the arm64 and the x64 packages
+            dist: dist:mac
+            release_exe: release/mac-arm64/GalmaDesk.app/Contents/MacOS/GalmaDesk
+            fuse_target: release/mac-arm64/GalmaDesk.app
+            app_args: ''
+            x: ''
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - name: cache Electron + electron-builder downloads
+        uses: actions/cache@v6
+        with:
+          # default cache locations of @electron/get and electron-builder on the three OSes
+          path: |
+            ~/.cache/electron
+            ~/.cache/electron-builder
+            ~/Library/Caches/electron
+            ~/Library/Caches/electron-builder
+            ~/AppData/Local/electron/Cache
+            ~/AppData/Local/electron-builder/Cache
+          key: electron-${{ matrix.name }}-${{ hashFiles('package-lock.json') }}
+          restore-keys: electron-${{ matrix.name }}-
+      - run: npm ci
+      - name: install X tools (Linux smoke test)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y xvfb openbox xdotool x11-utils imagemagick
+
+      # ---- release build: installers (scripts/dist.mjs: native binaries -> electron-vite -> electron-builder)
+      - name: build installers
+        run: npm run ${{ matrix.dist }}
+        # To sign for real (optional), add these secrets and, for macOS, remove `identity: "-"` and
+        # `notarize: false` from electron-builder.yml:
+        #   env:
+        #     CSC_LINK: ${{ secrets.MAC_CERT_P12_BASE64 }}         # macOS Developer ID (.p12, base64)
+        #     CSC_KEY_PASSWORD: ${{ secrets.MAC_CERT_PASSWORD }}
+        #     APPLE_API_KEY / APPLE_API_KEY_ID / APPLE_API_ISSUER   # notarization (notarytool)
+        #     WIN_CSC_LINK / WIN_CSC_KEY_PASSWORD                   # Windows Authenticode
+      - name: release build has the release fuses
+        run: node scripts/check-fuses.mjs "${{ matrix.fuse_target }}" release
+      - name: packaged app starts (release build)
+        run: ${{ matrix.x }} node scripts/smoke-packaged.mjs "${{ matrix.release_exe }}" --seconds 10 -- ${{ matrix.app_args }}
+
+      # ---- TODO(self-test): enable when the app implements `--self-test` (start, load the input backend,
+      # print one JSON line, exit 0 on success). Until then the two steps below cover the same ground
+      # from the outside, using the unfused test build.
+      - name: packaged app self-test
+        if: ${{ false }} # TODO(self-test)
+        run: ${{ matrix.x }} "${{ matrix.release_exe }}" --self-test ${{ matrix.app_args }}
+
+      # ---- unfused test build of the same sources: lets us load the native input modules inside the
+      # packaged Electron runtime of THIS operating system (release builds ignore ELECTRON_RUN_AS_NODE)
+      - name: build unfused test package
+        run: npm run pack:e2e -- --skip-build
+      - name: native input modules load and answer an OS call (koffi + robotjs)
+        run: ${{ matrix.x }} node scripts/run-native-selftest.mjs
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: galmadesk-${{ matrix.name }}
+          path: |
+            release/*.AppImage
+            release/*.deb
+            release/*.exe
+            release/*.dmg
+            release/*.zip
+            release/*.blockmap
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0 # installers are already compressed

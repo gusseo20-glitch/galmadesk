@@ -1,0 +1,11 @@
+# Build context of docker/Dockerfile (the project root): only what the server bundle needs.
+*
+!package.json
+!package-lock.json
+!tsconfig.base.json
+!tsconfig.node.json
+!scripts/build-server.mjs
+!src/shared
+!src/core
+!src/server
+**/*.test.ts

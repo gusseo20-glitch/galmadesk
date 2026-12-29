@@ -1,0 +1,410 @@
+[
+  {
+    "png": "mockups/home-light.png",
+    "source": "mockups/home.html?state=default&theme=light",
+    "window": "960x640",
+    "theme": "light"
+  },
+  {
+    "png": "mockups/home-dark.png",
+    "source": "mockups/home.html?state=default&theme=dark",
+    "window": "960x640",
+    "theme": "dark"
+  },
+  {
+    "png": "mockups/home-copied-light.png",
+    "source": "mockups/home.html?state=copied&theme=light",
+    "window": "960x640",
+    "theme": "light"
+  },
+  {
+    "png": "mockups/home-copied-dark.png",
+    "source": "mockups/home.html?state=copied&theme=dark",
+    "window": "960x640",
+    "theme": "dark"
+  },
+  {
+    "png": "mockups/home-empty-light.png",
+    "source": "mockups/home.html?state=empty&theme=light",
+    "window": "960x640",
+    "theme": "light"
+  },
+  {
+    "png": "mockups/home-empty-dark.png",
+    "source": "mockups/home.html?state=empty&theme=dark",
+    "window": "960x640",
+    "theme": "dark"
+  },
+  {
+    "png": "mockups/home-offline-light.png",
+    "source": "mockups/home.html?state=offline&theme=light",
+    "window": "960x640",
+    "theme": "light"
+  },
+  {
+    "png": "mockups/home-offline-dark.png",
+    "source": "mockups/home.html?state=offline&theme=dark",
+    "window": "960x640",
+    "theme": "dark"
+  },
+  {
+    "png": "mockups/home-notfound-light.png",
+    "source": "mockups/home.html?state=notfound&theme=light",
+    "window": "960x640",
+    "theme": "light"
+  },
+  {
+    "png": "mockups/home-notfound-dark.png",
+    "source": "mockups/home.html?state=notfound&theme=dark",
+    "window": "960x640",
+    "theme": "dark"
+  },
+  {
+    "png": "mockups/settings-general-light.png",
+    "source": "mockups/settings.html?section=general&theme=light",
+    "window": "960x640",
+    "theme": "light"
+  },
+  {
+    "png": "mockups/settings-general-dark.png",
+    "source": "mockups/settings.html?section=general&theme=dark",
+    "window": "960x640",
+    "theme": "dark"
+  },
+  {
+    "png": "mockups/settings-seguridad-light.png",
+    "source": "mockups/settings.html?section=seguridad&theme=light",
+    "window": "960x640",
+    "theme": "light"
+  },
+  {
+    "png": "mockups/settings-seguridad-dark.png",
+    "source": "mockups/settings.html?section=seguridad&theme=dark",
+    "window": "960x640",
+    "theme": "dark"
+  },
+  {
+    "png": "mockups/settings-seguridad-2-light.png",
+    "source": "mockups/settings.html?section=seguridad&theme=light",
+    "window": "960x640",
+    "theme": "light"
+  },
+  {
+    "png": "mockups/settings-seguridad-2-dark.png",
+    "source": "mockups/settings.html?section=seguridad&theme=dark",
+    "window": "960x640",
+    "theme": "dark"
+  },
+  {
+    "png": "mockups/settings-red-light.png",
+    "source": "mockups/settings.html?section=red&theme=light",
+    "window": "960x640",
+    "theme": "light"
+  },
+  {
+    "png": "mockups/settings-red-dark.png",
+    "source": "mockups/settings.html?section=red&theme=dark",
+    "window": "960x640",
+    "theme": "dark"
+  },
+  {
+    "png": "mockups/settings-pantalla-light.png",
+    "source": "mockups/settings.html?section=pantalla&theme=light",
+    "window": "960x640",
+    "theme": "light"
+  },
+  {
+    "png": "mockups/settings-pantalla-dark.png",
+    "source": "mockups/settings.html?section=pantalla&theme=dark",
+    "window": "960x640",
+    "theme": "dark"
+  },
+  {
+    "png": "mockups/settings-acerca-light.png",
+    "source": "mockups/settings.html?section=acerca&theme=light",
+    "window": "960x640",
+    "theme": "light"
+  },
+  {
+    "png": "mockups/settings-acerca-dark.png",
+    "source": "mockups/settings.html?section=acerca&theme=dark",
+    "window": "960x640",
+    "theme": "dark"
+  },
+  {
+    "png": "mockups/settings-password-dialog-light.png",
+    "source": "mockups/settings.html?section=seguridad&popover=password&theme=light",
+    "window": "960x640",
+    "theme": "light"
+  },
+  {
+    "png": "mockups/settings-password-dialog-dark.png",
+    "source": "mockups/settings.html?section=seguridad&popover=password&theme=dark",
+    "window": "960x640",
+    "theme": "dark"
+  },
+  {
+    "png": "mockups/incoming-unknown-light.png",
+    "source": "mockups/incoming.html?variant=unknown&theme=light",
+    "window": "440x540",
+    "theme": "light"
+  },
+  {
+    "png": "mockups/incoming-unknown-dark.png",
+    "source": "mockups/incoming.html?variant=unknown&theme=dark",
+    "window": "440x540",
+    "theme": "dark"
+  },
+  {
+    "png": "mockups/incoming-known-light.png",
+    "source": "mockups/incoming.html?variant=known&theme=light",
+    "window": "440x540",
+    "theme": "light"
+  },
+  {
+    "png": "mockups/incoming-known-dark.png",
+    "source": "mockups/incoming.html?variant=known&theme=dark",
+    "window": "440x540",
+    "theme": "dark"
+  },
+  {
+    "png": "mockups/incoming-keychanged-light.png",
+    "source": "mockups/incoming.html?variant=keychanged&theme=light",
+    "window": "440x540",
+    "theme": "light"
+  },
+  {
+    "png": "mockups/incoming-keychanged-dark.png",
+    "source": "mockups/incoming.html?variant=keychanged&theme=dark",
+    "window": "440x540",
+    "theme": "dark"
+  },
+  {
+    "png": "mockups/viewer-connected-light.png",
+    "source": "mockups/viewer.html?state=connected&theme=light",
+    "window": "1280x800",
+    "theme": "light"
+  },
+  {
+    "png": "mockups/viewer-connected-dark.png",
+    "source": "mockups/viewer.html?state=connected&theme=dark",
+    "window": "1280x800",
+    "theme": "dark"
+  },
+  {
+    "png": "mockups/viewer-toolbar-hidden-light.png",
+    "source": "mockups/viewer.html?state=connected&variant=hidden&theme=light",
+    "window": "1280x800",
+    "theme": "light"
+  },
+  {
+    "png": "mockups/viewer-toolbar-hidden-dark.png",
+    "source": "mockups/viewer.html?state=connected&variant=hidden&theme=dark",
+    "window": "1280x800",
+    "theme": "dark"
+  },
+  {
+    "png": "mockups/viewer-info-light.png",
+    "source": "mockups/viewer.html?state=connected&popover=info&theme=light",
+    "window": "1280x800",
+    "theme": "light"
+  },
+  {
+    "png": "mockups/viewer-info-dark.png",
+    "source": "mockups/viewer.html?state=connected&popover=info&theme=dark",
+    "window": "1280x800",
+    "theme": "dark"
+  },
+  {
+    "png": "mockups/viewer-menu-keys-light.png",
+    "source": "mockups/viewer.html?state=connected&popover=keys&theme=light",
+    "window": "1280x800",
+    "theme": "light"
+  },
+  {
+    "png": "mockups/viewer-menu-keys-dark.png",
+    "source": "mockups/viewer.html?state=connected&popover=keys&theme=dark",
+    "window": "1280x800",
+    "theme": "dark"
+  },
+  {
+    "png": "mockups/viewer-menu-monitor-light.png",
+    "source": "mockups/viewer.html?state=connected&popover=monitor&theme=light",
+    "window": "1280x800",
+    "theme": "light"
+  },
+  {
+    "png": "mockups/viewer-menu-monitor-dark.png",
+    "source": "mockups/viewer.html?state=connected&popover=monitor&theme=dark",
+    "window": "1280x800",
+    "theme": "dark"
+  },
+  {
+    "png": "mockups/viewer-menu-quality-light.png",
+    "source": "mockups/viewer.html?state=connected&popover=quality&theme=light",
+    "window": "1280x800",
+    "theme": "light"
+  },
+  {
+    "png": "mockups/viewer-menu-quality-dark.png",
+    "source": "mockups/viewer.html?state=connected&popover=quality&theme=dark",
+    "window": "1280x800",
+    "theme": "dark"
+  },
+  {
+    "png": "mockups/viewer-menu-fit-light.png",
+    "source": "mockups/viewer.html?state=connected&popover=fit&theme=light",
+    "window": "1280x800",
+    "theme": "light"
+  },
+  {
+    "png": "mockups/viewer-menu-fit-dark.png",
+    "source": "mockups/viewer.html?state=connected&popover=fit&theme=dark",
+    "window": "1280x800",
+    "theme": "dark"
+  },
+  {
+    "png": "mockups/viewer-chat-light.png",
+    "source": "mockups/viewer.html?state=connected&panel=chat&theme=light",
+    "window": "1280x800",
+    "theme": "light"
+  },
+  {
+    "png": "mockups/viewer-chat-dark.png",
+    "source": "mockups/viewer.html?state=connected&panel=chat&theme=dark",
+    "window": "1280x800",
+    "theme": "dark"
+  },
+  {
+    "png": "mockups/viewer-files-light.png",
+    "source": "mockups/viewer.html?state=connected&panel=files&theme=light",
+    "window": "1280x800",
+    "theme": "light"
+  },
+  {
+    "png": "mockups/viewer-files-dark.png",
+    "source": "mockups/viewer.html?state=connected&panel=files&theme=dark",
+    "window": "1280x800",
+    "theme": "dark"
+  },
+  {
+    "png": "mockups/viewer-connecting-light.png",
+    "source": "mockups/viewer.html?state=connecting&theme=light",
+    "window": "1280x800",
+    "theme": "light"
+  },
+  {
+    "png": "mockups/viewer-connecting-dark.png",
+    "source": "mockups/viewer.html?state=connecting&theme=dark",
+    "window": "1280x800",
+    "theme": "dark"
+  },
+  {
+    "png": "mockups/viewer-waiting-light.png",
+    "source": "mockups/viewer.html?state=waiting&theme=light",
+    "window": "1280x800",
+    "theme": "light"
+  },
+  {
+    "png": "mockups/viewer-waiting-dark.png",
+    "source": "mockups/viewer.html?state=waiting&theme=dark",
+    "window": "1280x800",
+    "theme": "dark"
+  },
+  {
+    "png": "mockups/viewer-password-light.png",
+    "source": "mockups/viewer.html?state=password&theme=light",
+    "window": "1280x800",
+    "theme": "light"
+  },
+  {
+    "png": "mockups/viewer-password-dark.png",
+    "source": "mockups/viewer.html?state=password&theme=dark",
+    "window": "1280x800",
+    "theme": "dark"
+  },
+  {
+    "png": "mockups/viewer-password-error-light.png",
+    "source": "mockups/viewer.html?state=password&variant=error&theme=light",
+    "window": "1280x800",
+    "theme": "light"
+  },
+  {
+    "png": "mockups/viewer-password-error-dark.png",
+    "source": "mockups/viewer.html?state=password&variant=error&theme=dark",
+    "window": "1280x800",
+    "theme": "dark"
+  },
+  {
+    "png": "mockups/viewer-reconnecting-light.png",
+    "source": "mockups/viewer.html?state=reconnecting&theme=light",
+    "window": "1280x800",
+    "theme": "light"
+  },
+  {
+    "png": "mockups/viewer-reconnecting-dark.png",
+    "source": "mockups/viewer.html?state=reconnecting&theme=dark",
+    "window": "1280x800",
+    "theme": "dark"
+  },
+  {
+    "png": "mockups/viewer-ended-light.png",
+    "source": "mockups/viewer.html?state=ended&theme=light",
+    "window": "1280x800",
+    "theme": "light"
+  },
+  {
+    "png": "mockups/viewer-ended-dark.png",
+    "source": "mockups/viewer.html?state=ended&theme=dark",
+    "window": "1280x800",
+    "theme": "dark"
+  },
+  {
+    "png": "mockups/viewer-rejected-light.png",
+    "source": "mockups/viewer.html?state=rejected&theme=light",
+    "window": "1280x800",
+    "theme": "light"
+  },
+  {
+    "png": "mockups/viewer-rejected-dark.png",
+    "source": "mockups/viewer.html?state=rejected&theme=dark",
+    "window": "1280x800",
+    "theme": "dark"
+  },
+  {
+    "png": "mockups/indicator-light.png",
+    "source": "mockups/indicator.html?theme=light",
+    "window": "340x150",
+    "theme": "light"
+  },
+  {
+    "png": "mockups/indicator-dark.png",
+    "source": "mockups/indicator.html?theme=dark",
+    "window": "340x150",
+    "theme": "dark"
+  },
+  {
+    "png": "mockups/indicator-view-only-light.png",
+    "source": "mockups/indicator.html?variant=viewonly&theme=light",
+    "window": "340x150",
+    "theme": "light"
+  },
+  {
+    "png": "mockups/indicator-view-only-dark.png",
+    "source": "mockups/indicator.html?variant=viewonly&theme=dark",
+    "window": "340x150",
+    "theme": "dark"
+  },
+  {
+    "png": "mockups/indicator-collapsed-light.png",
+    "source": "mockups/indicator.html?variant=collapsed&theme=light",
+    "window": "340x44",
+    "theme": "light"
+  },
+  {
+    "png": "mockups/indicator-collapsed-dark.png",
+    "source": "mockups/indicator.html?variant=collapsed&theme=dark",
+    "window": "340x44",
+    "theme": "dark"
+  }
+]

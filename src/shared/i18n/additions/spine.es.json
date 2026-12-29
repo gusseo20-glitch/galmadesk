@@ -1,0 +1,16 @@
+{
+  "errors.rateLimited": "Demasiados intentos seguidos. Espera un momento y vuelve a intentarlo.",
+  "errors.tooManySessions": "Tienes demasiadas sesiones abiertas. Cierra alguna para iniciar otra.",
+  "errors.notAllowed": "Ese equipo solo acepta conexiones de los ID de su lista de permitidos.",
+  "errors.declinedRecently": "{name} ha rechazado tu solicitud hace un momento. Espera un minuto antes de volver a intentarlo.",
+  "errors.securityCheck": "La comprobación de seguridad de la conexión ha fallado y la sesión se ha cerrado. Si se repite, no te conectes desde esta red.",
+  "errors.protocol": "Los dos equipos no se han entendido. Comprueba que ambos usan la misma versión de GalmaDesk.",
+  "errors.serverLost": "Se ha perdido la conexión con el servidor antes de terminar de conectar.",
+  "errors.noResponse": "{name} no responde. Puede que su conexión sea inestable.",
+  "errors.peerQuit": "{name} ha cerrado GalmaDesk.",
+  "errors.identityUnreadable": "No se puede leer la identidad de este equipo. Consulta la guía de seguridad antes de continuar.",
+  "errors.serverName": "El servidor no reconoce esa dirección. Usa el nombre exacto que te dio quien lo administra.",
+  "errors.notGalmaDesk": "En esa dirección no hay un servidor de GalmaDesk.",
+  "errors.waylandHost": "Esta sesión de Linux usa Wayland: este equipo puede conectarse a otros, pero todavía no puede ser controlado.",
+  "home.thisDevice.status.replaced": "Este ID se está usando en otra ventana o en otro equipo."
+}

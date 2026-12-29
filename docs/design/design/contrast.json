@@ -1,0 +1,572 @@
+[
+  {
+    "fg": "--gd-text",
+    "bg": "--gd-bg",
+    "min": 4.5,
+    "what": "body text on window canvas",
+    "light": "15.35",
+    "dark": "15.98",
+    "lhex": "#10211E on #F3F6F5",
+    "dhex": "#E8EFEC on #0D1412"
+  },
+  {
+    "fg": "--gd-text",
+    "bg": "--gd-surface-1",
+    "min": 4.5,
+    "what": "body text on cards",
+    "light": "16.69",
+    "dark": "14.86",
+    "lhex": "#10211E on #FFFFFF",
+    "dhex": "#E8EFEC on #141C1A"
+  },
+  {
+    "fg": "--gd-text",
+    "bg": "--gd-surface-2",
+    "min": 4.5,
+    "what": "body text on wells / hover rows",
+    "light": "14.79",
+    "dark": "13.47",
+    "lhex": "#10211E on #EEF2F1",
+    "dhex": "#E8EFEC on #1B2523"
+  },
+  {
+    "fg": "--gd-text",
+    "bg": "--gd-surface-3",
+    "min": 4.5,
+    "what": "body text on pressed / selected",
+    "light": "13.41",
+    "dark": "11.55",
+    "lhex": "#10211E on #E1E8E5",
+    "dhex": "#E8EFEC on #25312E"
+  },
+  {
+    "fg": "--gd-text",
+    "bg": "--gd-surface-raised",
+    "min": 4.5,
+    "what": "selected segment label",
+    "light": "16.69",
+    "dark": "11.55",
+    "lhex": "#10211E on #FFFFFF",
+    "dhex": "#E8EFEC on #25312E"
+  },
+  {
+    "fg": "--gd-text-muted",
+    "bg": "--gd-bg",
+    "min": 4.5,
+    "what": "secondary text on canvas",
+    "light": "7.44",
+    "dark": "9.72",
+    "lhex": "#44534F on #F3F6F5",
+    "dhex": "#B1BEBA on #0D1412"
+  },
+  {
+    "fg": "--gd-text-muted",
+    "bg": "--gd-surface-1",
+    "min": 4.5,
+    "what": "secondary text on cards",
+    "light": "8.09",
+    "dark": "9.04",
+    "lhex": "#44534F on #FFFFFF",
+    "dhex": "#B1BEBA on #141C1A"
+  },
+  {
+    "fg": "--gd-text-muted",
+    "bg": "--gd-surface-2",
+    "min": 4.5,
+    "what": "secondary text on wells",
+    "light": "7.17",
+    "dark": "8.19",
+    "lhex": "#44534F on #EEF2F1",
+    "dhex": "#B1BEBA on #1B2523"
+  },
+  {
+    "fg": "--gd-text-muted",
+    "bg": "--gd-surface-3",
+    "min": 4.5,
+    "what": "secondary text on pressed",
+    "light": "6.50",
+    "dark": "7.03",
+    "lhex": "#44534F on #E1E8E5",
+    "dhex": "#B1BEBA on #25312E"
+  },
+  {
+    "fg": "--gd-text-subtle",
+    "bg": "--gd-bg",
+    "min": 4.5,
+    "what": "captions / placeholders on canvas",
+    "light": "5.23",
+    "dark": "6.68",
+    "lhex": "#5B6A65 on #F3F6F5",
+    "dhex": "#8F9E99 on #0D1412"
+  },
+  {
+    "fg": "--gd-text-subtle",
+    "bg": "--gd-surface-1",
+    "min": 4.5,
+    "what": "captions / placeholders on cards",
+    "light": "5.68",
+    "dark": "6.21",
+    "lhex": "#5B6A65 on #FFFFFF",
+    "dhex": "#8F9E99 on #141C1A"
+  },
+  {
+    "fg": "--gd-text-subtle",
+    "bg": "--gd-surface-2",
+    "min": 4.5,
+    "what": "captions / placeholders on wells",
+    "light": "5.04",
+    "dark": "5.63",
+    "lhex": "#5B6A65 on #EEF2F1",
+    "dhex": "#8F9E99 on #1B2523"
+  },
+  {
+    "fg": "--gd-on-brand",
+    "bg": "--gd-brand",
+    "min": 4.5,
+    "what": "primary button label",
+    "light": "6.05",
+    "dark": "7.72",
+    "lhex": "#FFFFFF on #0B6F64",
+    "dhex": "#04201C on #35C2AE"
+  },
+  {
+    "fg": "--gd-on-brand",
+    "bg": "--gd-brand-hover",
+    "min": 4.5,
+    "what": "primary button label (hover)",
+    "light": "7.87",
+    "dark": "8.99",
+    "lhex": "#FFFFFF on #095C53",
+    "dhex": "#04201C on #55CFBD"
+  },
+  {
+    "fg": "--gd-on-brand",
+    "bg": "--gd-brand-active",
+    "min": 4.5,
+    "what": "primary button label (pressed)",
+    "light": "9.86",
+    "dark": "10.28",
+    "lhex": "#FFFFFF on #084C45",
+    "dhex": "#04201C on #74DACB"
+  },
+  {
+    "fg": "--gd-brand-text",
+    "bg": "--gd-bg",
+    "min": 4.5,
+    "what": "link / brand text on canvas",
+    "light": "6.38",
+    "dark": "10.43",
+    "lhex": "#0A655B on #F3F6F5",
+    "dhex": "#5BD5C2 on #0D1412"
+  },
+  {
+    "fg": "--gd-brand-text",
+    "bg": "--gd-surface-1",
+    "min": 4.5,
+    "what": "link / brand text on cards",
+    "light": "6.94",
+    "dark": "9.70",
+    "lhex": "#0A655B on #FFFFFF",
+    "dhex": "#5BD5C2 on #141C1A"
+  },
+  {
+    "fg": "--gd-brand-text",
+    "bg": "--gd-surface-2",
+    "min": 4.5,
+    "what": "link / brand text on wells",
+    "light": "6.15",
+    "dark": "8.79",
+    "lhex": "#0A655B on #EEF2F1",
+    "dhex": "#5BD5C2 on #1B2523"
+  },
+  {
+    "fg": "--gd-brand-text",
+    "bg": "--gd-brand-subtle",
+    "min": 4.5,
+    "what": "selected nav item, info banner",
+    "light": "6.05",
+    "dark": "7.91",
+    "lhex": "#0A655B on #E2F3F0",
+    "dhex": "#5BD5C2 on #12302C"
+  },
+  {
+    "fg": "--gd-text",
+    "bg": "--gd-brand-subtle",
+    "min": 4.5,
+    "what": "body text on brand tint",
+    "light": "14.55",
+    "dark": "12.11",
+    "lhex": "#10211E on #E2F3F0",
+    "dhex": "#E8EFEC on #12302C"
+  },
+  {
+    "fg": "--gd-text-muted",
+    "bg": "--gd-brand-subtle",
+    "min": 4.5,
+    "what": "secondary text on brand tint",
+    "light": "7.05",
+    "dark": "7.37",
+    "lhex": "#44534F on #E2F3F0",
+    "dhex": "#B1BEBA on #12302C"
+  },
+  {
+    "fg": "--gd-on-session",
+    "bg": "--gd-session",
+    "min": 4.5,
+    "what": "label on the amber session pill",
+    "light": "9.25",
+    "dark": "9.25",
+    "lhex": "#2B1B00 on #FFB224",
+    "dhex": "#2B1B00 on #FFB224"
+  },
+  {
+    "fg": "--gd-session-text",
+    "bg": "--gd-surface-1",
+    "min": 4.5,
+    "what": "session text on cards",
+    "light": "6.68",
+    "dark": "11.06",
+    "lhex": "#855000 on #FFFFFF",
+    "dhex": "#FFC55C on #141C1A"
+  },
+  {
+    "fg": "--gd-session-text",
+    "bg": "--gd-session-subtle",
+    "min": 4.5,
+    "what": "session text on amber tint",
+    "light": "6.07",
+    "dark": "9.42",
+    "lhex": "#855000 on #FFF3D9",
+    "dhex": "#FFC55C on #33260A"
+  },
+  {
+    "fg": "--gd-text",
+    "bg": "--gd-session-subtle",
+    "min": 4.5,
+    "what": "body text on amber tint",
+    "light": "15.16",
+    "dark": "12.65",
+    "lhex": "#10211E on #FFF3D9",
+    "dhex": "#E8EFEC on #33260A"
+  },
+  {
+    "fg": "--gd-on-success",
+    "bg": "--gd-success",
+    "min": 4.5,
+    "what": "label on success fill",
+    "light": "5.04",
+    "dark": "7.91",
+    "lhex": "#FFFFFF on #1B7F45",
+    "dhex": "#05230F on #45C97F"
+  },
+  {
+    "fg": "--gd-success-text",
+    "bg": "--gd-surface-1",
+    "min": 4.5,
+    "what": "success text on cards",
+    "light": "6.48",
+    "dark": "10.10",
+    "lhex": "#176C3A on #FFFFFF",
+    "dhex": "#6BDB9A on #141C1A"
+  },
+  {
+    "fg": "--gd-success-text",
+    "bg": "--gd-bg",
+    "min": 4.5,
+    "what": "success text on canvas",
+    "light": "5.96",
+    "dark": "10.86",
+    "lhex": "#176C3A on #F3F6F5",
+    "dhex": "#6BDB9A on #0D1412"
+  },
+  {
+    "fg": "--gd-success-text",
+    "bg": "--gd-success-subtle",
+    "min": 4.5,
+    "what": "success text on its tint",
+    "light": "5.71",
+    "dark": "8.34",
+    "lhex": "#176C3A on #E3F5E9",
+    "dhex": "#6BDB9A on #11301E"
+  },
+  {
+    "fg": "--gd-on-warning",
+    "bg": "--gd-warning",
+    "min": 4.5,
+    "what": "label on warning fill",
+    "light": "5.02",
+    "dark": "8.37",
+    "lhex": "#FFFFFF on #B45309",
+    "dhex": "#2A1800 on #F5A524"
+  },
+  {
+    "fg": "--gd-warning-text",
+    "bg": "--gd-surface-1",
+    "min": 4.5,
+    "what": "warning text on cards",
+    "light": "7.04",
+    "dark": "9.93",
+    "lhex": "#8A4706 on #FFFFFF",
+    "dhex": "#F7B955 on #141C1A"
+  },
+  {
+    "fg": "--gd-warning-text",
+    "bg": "--gd-warning-subtle",
+    "min": 4.5,
+    "what": "warning text on its tint",
+    "light": "6.29",
+    "dark": "8.68",
+    "lhex": "#8A4706 on #FFF0DD",
+    "dhex": "#F7B955 on #33230B"
+  },
+  {
+    "fg": "--gd-text",
+    "bg": "--gd-warning-subtle",
+    "min": 4.5,
+    "what": "body text on warning tint",
+    "light": "14.91",
+    "dark": "12.98",
+    "lhex": "#10211E on #FFF0DD",
+    "dhex": "#E8EFEC on #33230B"
+  },
+  {
+    "fg": "--gd-on-danger",
+    "bg": "--gd-danger",
+    "min": 4.5,
+    "what": "danger button label",
+    "light": "5.29",
+    "dark": "6.11",
+    "lhex": "#FFFFFF on #C7352B",
+    "dhex": "#2A0705 on #F2685C"
+  },
+  {
+    "fg": "--gd-on-danger",
+    "bg": "--gd-danger-hover",
+    "min": 4.5,
+    "what": "danger button label (hover)",
+    "light": "6.71",
+    "dark": "7.48",
+    "lhex": "#FFFFFF on #AD2A21",
+    "dhex": "#2A0705 on #F58479"
+  },
+  {
+    "fg": "--gd-danger-text",
+    "bg": "--gd-surface-1",
+    "min": 4.5,
+    "what": "error text on cards",
+    "light": "6.71",
+    "dark": "7.59",
+    "lhex": "#AD2A21 on #FFFFFF",
+    "dhex": "#FF8A7F on #141C1A"
+  },
+  {
+    "fg": "--gd-danger-text",
+    "bg": "--gd-bg",
+    "min": 4.5,
+    "what": "error text on canvas",
+    "light": "6.17",
+    "dark": "8.17",
+    "lhex": "#AD2A21 on #F3F6F5",
+    "dhex": "#FF8A7F on #0D1412"
+  },
+  {
+    "fg": "--gd-danger-text",
+    "bg": "--gd-danger-subtle",
+    "min": 4.5,
+    "what": "error text on its tint",
+    "light": "5.83",
+    "dark": "7.09",
+    "lhex": "#AD2A21 on #FDEBE9",
+    "dhex": "#FF8A7F on #3A1512"
+  },
+  {
+    "fg": "--gd-text",
+    "bg": "--gd-danger-subtle",
+    "min": 4.5,
+    "what": "body text on danger tint",
+    "light": "14.49",
+    "dark": "13.88",
+    "lhex": "#10211E on #FDEBE9",
+    "dhex": "#E8EFEC on #3A1512"
+  },
+  {
+    "fg": "--gd-on-stage",
+    "bg": "--gd-stage",
+    "min": 4.5,
+    "what": "text placed directly on the viewer stage",
+    "light": "14.64",
+    "dark": "16.95",
+    "lhex": "#EEF3F1 on #19211F",
+    "dhex": "#E8EFEC on #070B0A"
+  },
+  {
+    "fg": "--gd-on-stage-muted",
+    "bg": "--gd-stage",
+    "min": 4.5,
+    "what": "secondary text on the viewer stage",
+    "light": "9.24",
+    "dark": "9.44",
+    "lhex": "#B9C5C1 on #19211F",
+    "dhex": "#A9B6B2 on #070B0A"
+  },
+  {
+    "fg": "--gd-border-strong",
+    "bg": "--gd-surface-1",
+    "min": 3,
+    "what": "input / switch outline on cards",
+    "light": "3.66",
+    "dark": "3.60",
+    "lhex": "#7A8985 on #FFFFFF",
+    "dhex": "#64766F on #141C1A"
+  },
+  {
+    "fg": "--gd-border-strong",
+    "bg": "--gd-bg",
+    "min": 3,
+    "what": "input / switch outline on canvas",
+    "light": "3.36",
+    "dark": "3.87",
+    "lhex": "#7A8985 on #F3F6F5",
+    "dhex": "#64766F on #0D1412"
+  },
+  {
+    "fg": "--gd-border-strong",
+    "bg": "--gd-surface-2",
+    "min": 3,
+    "what": "input / switch outline on wells",
+    "light": "3.24",
+    "dark": "3.27",
+    "lhex": "#7A8985 on #EEF2F1",
+    "dhex": "#64766F on #1B2523"
+  },
+  {
+    "fg": "--gd-brand",
+    "bg": "--gd-surface-1",
+    "min": 3,
+    "what": "switch ON track, primary button edge on cards",
+    "light": "6.05",
+    "dark": "7.83",
+    "lhex": "#0B6F64 on #FFFFFF",
+    "dhex": "#35C2AE on #141C1A"
+  },
+  {
+    "fg": "--gd-brand",
+    "bg": "--gd-bg",
+    "min": 3,
+    "what": "switch ON track on canvas",
+    "light": "5.56",
+    "dark": "8.42",
+    "lhex": "#0B6F64 on #F3F6F5",
+    "dhex": "#35C2AE on #0D1412"
+  },
+  {
+    "fg": "--gd-success",
+    "bg": "--gd-surface-1",
+    "min": 3,
+    "what": "online dot on cards",
+    "light": "5.04",
+    "dark": "8.19",
+    "lhex": "#1B7F45 on #FFFFFF",
+    "dhex": "#45C97F on #141C1A"
+  },
+  {
+    "fg": "--gd-success",
+    "bg": "--gd-surface-2",
+    "min": 3,
+    "what": "online dot on hover row",
+    "light": "4.46",
+    "dark": "7.42",
+    "lhex": "#1B7F45 on #EEF2F1",
+    "dhex": "#45C97F on #1B2523"
+  },
+  {
+    "fg": "--gd-danger",
+    "bg": "--gd-surface-1",
+    "min": 3,
+    "what": "danger outline / icon on cards",
+    "light": "5.29",
+    "dark": "5.71",
+    "lhex": "#C7352B on #FFFFFF",
+    "dhex": "#F2685C on #141C1A"
+  },
+  {
+    "fg": "--gd-warning",
+    "bg": "--gd-surface-1",
+    "min": 3,
+    "what": "warning icon on cards",
+    "light": "5.02",
+    "dark": "8.50",
+    "lhex": "#B45309 on #FFFFFF",
+    "dhex": "#F5A524 on #141C1A"
+  },
+  {
+    "fg": "--gd-session-strong",
+    "bg": "--gd-surface-1",
+    "min": 3,
+    "what": "session dot / outline on cards",
+    "light": "4.68",
+    "dark": "9.62",
+    "lhex": "#A86400 on #FFFFFF",
+    "dhex": "#FFB224 on #141C1A"
+  },
+  {
+    "fg": "--gd-session-strong",
+    "bg": "--gd-bg",
+    "min": 3,
+    "what": "session dot / outline on canvas",
+    "light": "4.30",
+    "dark": "10.34",
+    "lhex": "#A86400 on #F3F6F5",
+    "dhex": "#FFB224 on #0D1412"
+  },
+  {
+    "fg": "--gd-session-strong",
+    "bg": "--gd-surface-2",
+    "min": 3,
+    "what": "session dot / outline on wells",
+    "light": "4.15",
+    "dark": "8.72",
+    "lhex": "#A86400 on #EEF2F1",
+    "dhex": "#FFB224 on #1B2523"
+  },
+  {
+    "fg": "--gd-focus",
+    "bg": "--gd-surface-1",
+    "min": 3,
+    "what": "focus ring on cards",
+    "light": "4.25",
+    "dark": "11.00",
+    "lhex": "#0E8A7B on #FFFFFF",
+    "dhex": "#74E0D0 on #141C1A"
+  },
+  {
+    "fg": "--gd-focus",
+    "bg": "--gd-bg",
+    "min": 3,
+    "what": "focus ring on canvas",
+    "light": "3.91",
+    "dark": "11.83",
+    "lhex": "#0E8A7B on #F3F6F5",
+    "dhex": "#74E0D0 on #0D1412"
+  },
+  {
+    "fg": "--gd-focus",
+    "bg": "--gd-surface-2",
+    "min": 3,
+    "what": "focus ring on wells",
+    "light": "3.77",
+    "dark": "9.97",
+    "lhex": "#0E8A7B on #EEF2F1",
+    "dhex": "#74E0D0 on #1B2523"
+  },
+  {
+    "fg": "--gd-focus",
+    "bg": "--gd-stage",
+    "min": 3,
+    "what": "focus ring on the viewer stage",
+    "light": "3.86",
+    "dark": "12.55",
+    "lhex": "#0E8A7B on #19211F",
+    "dhex": "#74E0D0 on #070B0A"
+  }
+]

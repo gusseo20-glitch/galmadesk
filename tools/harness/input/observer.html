@@ -1,0 +1,72 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>GalmaDesk input observer</title>
+<style>
+  html, body { margin: 0; height: 100%; font: 14px monospace; overflow: hidden; }
+  #ta { position: absolute; left: 20px; top: 20px; width: 600px; height: 120px; font: 18px monospace; }
+  #pad { position: absolute; left: 20px; top: 160px; width: 600px; height: 300px; background: #dde; }
+  #scroller { position: absolute; left: 640px; top: 20px; width: 400px; height: 440px; overflow: scroll; background: #efe; }
+  #scroller > div { width: 5000px; height: 20000px; background: linear-gradient(135deg, #fff, #9c9); }
+</style>
+</head>
+<body>
+<textarea id="ta" autofocus spellcheck="false"></textarea>
+<div id="pad">pad</div>
+<div id="scroller"><div></div></div>
+<script>
+'use strict';
+window.__log = [];
+window.__mode = 'text';
+const t0 = performance.now();
+function mods(e) {
+  let s = '';
+  if (e.shiftKey) s += 'S';
+  if (e.ctrlKey) s += 'C';
+  if (e.altKey) s += 'A';
+  if (e.metaKey) s += 'M';
+  if (e.getModifierState) {
+    if (e.getModifierState('CapsLock')) s += '[caps]';
+    if (e.getModifierState('NumLock')) s += '[num]';
+    if (e.getModifierState('AltGraph')) s += '[altgr]';
+  }
+  return s;
+}
+function push(o) { o.t = Math.round((performance.now() - t0) * 10) / 10; window.__log.push(o); }
+for (const type of ['mousemove', 'mousedown', 'mouseup', 'click', 'dblclick', 'auxclick', 'contextmenu']) {
+  window.addEventListener(type, (e) => {
+    if (type === 'contextmenu') e.preventDefault();
+    if (e.button === 3 || e.button === 4) e.preventDefault();   // keep back/forward buttons from navigating
+    push({ type, button: e.button, buttons: e.buttons, detail: e.detail, cx: e.clientX, cy: e.clientY, sx: e.screenX, sy: e.screenY, mods: mods(e), target: e.target.id || e.target.tagName });
+  }, true);
+}
+window.addEventListener('wheel', (e) => {
+  push({ type: 'wheel', dx: e.deltaX, dy: e.deltaY, dz: e.deltaZ, mode: e.deltaMode, wdx: e.wheelDeltaX, wdy: e.wheelDeltaY, cx: e.clientX, cy: e.clientY, mods: mods(e), target: e.target.id || e.target.tagName });
+}, { capture: true, passive: true });
+for (const type of ['keydown', 'keyup', 'keypress']) {
+  window.addEventListener(type, (e) => {
+    push({ type, key: e.key, code: e.code, keyCode: e.keyCode, location: e.location, repeat: e.repeat, mods: mods(e), composing: e.isComposing });
+    // 'raw' mode: swallow everything (used by the key sweep so F5/BrowserBack/... cannot act).
+    if (window.__mode === 'raw') { e.preventDefault(); return; }
+    // Keep browser shortcuts from stealing focus / closing things, but let text entry happen.
+    if (e.key === 'Tab' || /^F\d+$/.test(e.key) || e.key === 'ContextMenu' || e.key === 'Alt' || e.key === 'Meta' || (e.ctrlKey && !['a', 'c', 'v', 'x', 'z'].includes(e.key.toLowerCase()))) e.preventDefault();
+  }, true);
+}
+const ta = document.getElementById('ta');
+for (const type of ['beforeinput', 'input', 'compositionstart', 'compositionupdate', 'compositionend']) {
+  ta.addEventListener(type, (e) => push({ type, inputType: e.inputType, data: e.data }));
+}
+ta.addEventListener('select', () => push({ type: 'select', start: ta.selectionStart, end: ta.selectionEnd }));
+document.getElementById('scroller').addEventListener('scroll', (e) => push({ type: 'scroll', left: e.target.scrollLeft, top: e.target.scrollTop }));
+// Same-document history entries: if a back/forward button still navigates, it stays on this page.
+history.pushState({ n: 1 }, ''); history.pushState({ n: 2 }, ''); history.pushState({ n: 3 }, ''); history.go(-1);
+window.addEventListener('popstate', (e) => push({ type: 'popstate', data: e.state && e.state.n }));
+window.__reset = () => { window.__log.length = 0; ta.value = ''; ta.focus(); document.getElementById('scroller').scrollTo(2000, 8000); };
+window.__geom = () => {
+  const r = (id) => { const b = document.getElementById(id).getBoundingClientRect(); return { x: b.x, y: b.y, w: b.width, h: b.height }; };
+  return { screenX: window.screenX, screenY: window.screenY, outerW: window.outerWidth, outerH: window.outerHeight, innerW: window.innerWidth, innerH: window.innerHeight, dpr: window.devicePixelRatio, ta: r('ta'), pad: r('pad'), scroller: r('scroller'), hasFocus: document.hasFocus(), active: document.activeElement && document.activeElement.id };
+};
+</script>
+</body>
+</html>

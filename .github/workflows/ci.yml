@@ -1,0 +1,69 @@
+# GalmaDesk CI: typecheck + unit tests + end-to-end tests + server bundle, on Linux.
+#
+# STATUS: this workflow has NEVER run on a GitHub Actions runner. Every command below is the one used
+# locally in a Linux container (Ubuntu 24.04, as root, under Xvfb); the runner-specific parts
+# (action versions, apt package names on the runner image, timings) are unverified.
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  NODE_VERSION: '24' # Electron 45 embeds Node 24; the tooling needs Node >= 22.12
+
+jobs:
+  check:
+    name: typecheck + unit + e2e
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      # no compiler toolchain needed: the native addons (koffi, @jitsi/robotjs) ship prebuilt binaries
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+
+      # e2e: every test starts its own Xvfb + openbox (a window manager is required for focus,
+      # fullscreen and always-on-top) and drives real input with xdotool
+      - name: install X tools for e2e
+        run: sudo apt-get update && sudo apt-get install -y xvfb openbox xdotool x11-utils x11-xserver-utils imagemagick
+      - name: e2e
+        run: npm run test:e2e
+      - name: keep e2e evidence on failure
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-artifacts
+          path: artifacts/e2e
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - run: npm run build:server
+      - name: server bundle starts without node_modules
+        run: |
+          mkdir -p "$RUNNER_TEMP/srv" && cp dist-server/galmadesk-server.mjs "$RUNNER_TEMP/srv/"
+          cd "$RUNNER_TEMP/srv"
+          PORT=21990 HOST=127.0.0.1 node galmadesk-server.mjs & echo $! > pid
+          ok=0
+          for i in $(seq 1 20); do curl -fsS http://127.0.0.1:21990/health && ok=1 && break || sleep 0.5; done
+          kill "$(cat pid)"
+          test "$ok" = 1
+      - uses: actions/upload-artifact@v7
+        with:
+          name: galmadesk-server
+          path: dist-server/galmadesk-server.mjs
+          if-no-files-found: error
