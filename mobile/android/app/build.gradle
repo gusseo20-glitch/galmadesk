@@ -1,0 +1,47 @@
+plugins {
+    id 'com.android.application'
+}
+
+// The version shown by Android is the one in the project's package.json.
+def packageJson = new groovy.json.JsonSlurper().parse(file('../../../package.json'))
+def (major, minor, patch) = packageJson.version.tokenize('.-').take(3).collect { it as int }
+
+android {
+    namespace 'com.galmadesk.viewer'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'com.galmadesk.viewer'
+        // Android 8.0. What really decides is the System WebView: it must be 137 or newer (Ed25519 in WebCrypto).
+        minSdk 26
+        targetSdk 34
+        versionCode major * 10000 + minor * 100 + patch
+        versionName packageJson.version
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+        }
+    }
+
+    lint {
+        abortOnError false
+    }
+}
+
+// The web bundle is built first, into src/main/assets/www (see docs/ANDROID.es.md):
+//   npx vite build --config mobile/vite.config.ts --outDir mobile/android/app/src/main/assets/www
+tasks.register('checkWebBundle') {
+    doLast {
+        if (!file('src/main/assets/www/index.html').exists()) {
+            throw new GradleException('The web bundle is missing. Run from the repository root:\n  npx vite build --config mobile/vite.config.ts --outDir mobile/android/app/src/main/assets/www')
+        }
+    }
+}
+preBuild.dependsOn 'checkWebBundle'

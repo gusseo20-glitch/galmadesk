@@ -1,0 +1,5 @@
+// GalmaDesk viewer for Android: a thin shell (one Activity, one WebView, one native socket) around the
+// web bundle built from mobile/. No third-party libraries: only the Android SDK.
+plugins {
+    id 'com.android.application' version '8.11.1' apply false
+}

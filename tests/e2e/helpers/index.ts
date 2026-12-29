@@ -6,3 +6,4 @@ export * from './sink.ts';
 export * from './spine-server.ts';
 export * from './spine-session.ts';
 export * from './session-pair.ts';
+export * from './mobile.ts';

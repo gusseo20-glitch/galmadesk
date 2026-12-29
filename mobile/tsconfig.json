@@ -1,0 +1,14 @@
+{
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2024", "DOM", "DOM.Iterable"],
+    "types": ["vite/client", "node"],
+    "jsx": "react-jsx",
+    "tsBuildInfoFile": "../node_modules/.tmp/tsconfig.mobile.tsbuildinfo",
+    "paths": {
+      "@shared/*": ["../src/shared/*"],
+      "@core/*": ["../src/core/*"]
+    }
+  },
+  "include": ["./src/**/*", "./vite.config.ts", "../src/renderer/shared/bridge.d.ts"]
+}

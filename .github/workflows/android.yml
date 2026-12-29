@@ -1,0 +1,96 @@
+# GalmaDesk viewer for Android: builds the web bundle of mobile/, wraps it in the Android shell
+# (mobile/android) and uploads a DEBUG APK as an artifact.
+#
+# STATUS: this workflow has NEVER run on a GitHub Actions runner, and the APK has never been built
+# anywhere: the machine it was written on cannot reach Google's Maven repository, where the Android
+# Gradle plugin lives. What was verified locally: the web bundle builds and passes its unit and
+# end-to-end tests, the Java sources compile against the API 34 framework classes, and the socket
+# class runs on a JVM against the real signaling server. Unverified: everything below from
+# "gradle" on (plugin and Gradle versions working together, SDK components on the runner image).
+# The resulting app has never been installed on a phone or an emulator.
+#
+# The APK is signed with the debug key of the runner that built it: fine for trying it out, not for
+# distribution, and a later build cannot be installed over an earlier one (uninstall first).
+name: android
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'mobile/**'
+      - 'src/shared/**'
+      - 'src/core/srp-groups.ts'
+      - 'src/renderer/rtc/**'
+      - 'src/renderer/session/**'
+      - 'src/renderer/shared/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/android.yml'
+  pull_request:
+    paths:
+      - 'mobile/**'
+      - '.github/workflows/android.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  NODE_VERSION: '24'
+  GRADLE_VERSION: '8.14.3' # the Android Gradle plugin 8.11 needs Gradle 8.13 or newer
+
+jobs:
+  apk:
+    name: debug APK
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+
+      - name: unit tests of the viewer (crypto against the desktop implementation, handshake, gestures, native socket)
+        run: npx vitest run mobile
+
+      - name: web bundle into the app's assets
+        run: npx vite build --config mobile/vite.config.ts --outDir mobile/android/app/src/main/assets/www
+
+      # The runner image ships JDK 17, the Android SDK (ANDROID_HOME) and some Gradle. The Gradle
+      # version is pinned by generating a wrapper in an empty folder (no binary is kept in the repository).
+      - name: gradle wrapper for the pinned version
+        run: |
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          mkdir -p "$RUNNER_TEMP/gw" && cd "$RUNNER_TEMP/gw" && touch settings.gradle
+          gradle wrapper --gradle-version "$GRADLE_VERSION" --no-daemon
+      - name: SDK components
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-34" "build-tools;35.0.0"
+      - name: assemble
+        run: |
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          "$RUNNER_TEMP/gw/gradlew" -p mobile/android --no-daemon assembleDebug
+
+      - name: the APK asks for the INTERNET permission and nothing else
+        run: |
+          apk=mobile/android/app/build/outputs/apk/debug/app-debug.apk
+          "$ANDROID_HOME/build-tools/35.0.0/aapt2" dump permissions "$apk" | tee permissions.txt
+          test "$(grep -c "uses-permission" permissions.txt)" = "1"
+          grep -q "name='android.permission.INTERNET'" permissions.txt
+          "$ANDROID_HOME/build-tools/35.0.0/aapt2" dump badging "$apk" | grep -E "^(package|sdkVersion|targetSdkVersion|application-label):"
+          cp "$apk" galmadesk-viewer-debug.apk
+          sha256sum galmadesk-viewer-debug.apk
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: galmadesk-viewer-debug-apk
+          path: galmadesk-viewer-debug.apk
+          if-no-files-found: error
+          retention-days: 30

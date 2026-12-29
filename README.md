@@ -208,6 +208,7 @@ Más detalles: [scripts/README.md](scripts/README.md) (empaquetado),
 - [Guía de uso](docs/GUIA-DE-USO.es.md)
 - [Seguridad](docs/SEGURIDAD.es.md)
 - [Montar tu propio servidor](docs/SELF-HOSTING.es.md)
+- [Visor para Android](docs/ANDROID.es.md) (versión preliminar: aún no probada en un teléfono real)
 - [Cambios de cada versión](CHANGELOG.md)
 - [Short English overview](README.en.md)
 

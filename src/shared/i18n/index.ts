@@ -31,14 +31,16 @@ import enM7 from './additions/m7.en.json' with { type: 'json' }
 import esM7 from './additions/m7.es.json' with { type: 'json' }
 import enM8 from './additions/m8.en.json' with { type: 'json' }
 import esM8 from './additions/m8.es.json' with { type: 'json' }
+import enMobile from './additions/mobile.en.json' with { type: 'json' }
+import esMobile from './additions/mobile.es.json' with { type: 'json' }
 
 /**
  * Additions: strings added by a module after the base tables were frozen live in
  * `additions/<module>.es.json` / `<module>.en.json` (flat dotted keys, both languages, same rules).
  * They are merged here so `t()` and the `MessageKey` type see one table per language.
  */
-const es = { ...esBase, ...esSpine, ...esM1, ...esM2, ...esM3, ...esM4, ...esM5, ...esM6, ...esM7, ...esM8 }
-const en = { ...enBase, ...enSpine, ...enM1, ...enM2, ...enM3, ...enM4, ...enM5, ...enM6, ...enM7, ...enM8 }
+const es = { ...esBase, ...esSpine, ...esM1, ...esM2, ...esM3, ...esM4, ...esM5, ...esM6, ...esM7, ...esM8, ...esMobile }
+const en = { ...enBase, ...enSpine, ...enM1, ...enM2, ...enM3, ...enM4, ...enM5, ...enM6, ...enM7, ...enM8, ...enMobile }
 
 export const LANGUAGES = ['es', 'en'] as const
 export type Lang = (typeof LANGUAGES)[number]
