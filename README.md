@@ -21,18 +21,17 @@ Tres ideas la definen:
 
 ## Estado del proyecto
 
-Versión **0.1.0, en desarrollo**. Todavía no hay ninguna versión publicada.
+Versión **0.1.0, en pruebas**. Los instaladores de la última compilación están en la
+[página de descargas](https://github.com/gusseo20-glitch/galmadesk/releases/tag/latest).
 
 | Parte | Estado |
 |---|---|
-| Diseño de la versión 1 (funciones, protocolo, interfaz) | Cerrado |
-| Aplicación (sesiones, control, archivos, chat…) | En construcción |
-| Empaquetado para Linux (AppImage y `.deb`) | Construido y arrancado en Linux |
-| Empaquetado para Windows (instalador y portable) | Se construye desde Linux; **sin probar en Windows** |
-| Empaquetado para macOS (`.dmg`) | Configurado; **nunca construido ni probado** |
-
-Esta documentación describe la versión 1 **tal y como está diseñada**. Hasta que este apartado diga
-lo contrario, no des por hecho que una función concreta ya está disponible.
+| Aplicación de escritorio (sesiones, control, portapapeles, archivos, chat, contraseña) | Hecha; pruebas automáticas en Linux |
+| Instaladores para Linux, Windows y macOS (Intel y Apple Silicon) | Se compilan en cada cambio; **sin firmar** |
+| Visor para Android (el móvil controla un PC) | Hecho; sin portapapeles ni archivos; APK con firma de pruebas |
+| Servidor propio (Docker, o `scripts/install-server-simple.sh` en una red privada) | Hecho |
+| Relé de vídeo (TURN) para redes restrictivas | Solo en el despliegue con Docker Compose y puertos abiertos |
+| Actualizaciones automáticas | No hay |
 
 ## Qué podrás hacer (versión 1)
 

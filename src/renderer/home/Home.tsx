@@ -45,6 +45,11 @@ export function Home() {
             <b>{t(hostSession.phase === 'negotiating' ? 'home.session.connecting' : 'home.session.active', { name: peerTitle(hostSession.peer, formatDeviceId) })}</b>
           </Banner>
         ) : null}
+        {device.securityNotice ? (
+          <Banner tone="warning" icon="shield-alert" role="alert" className="home__notice" data-testid="security-notice">
+            {t(device.securityNotice === 'unattended-reset' ? 'home.securityNotice.unattendedReset' : 'home.securityNotice.pinsReset')}
+          </Banner>
+        ) : null}
         {device.capability.hosting === 'wayland-unsupported' ? (
           <Banner tone="warning" icon="alert" className="home__notice">
             {t('home.capability.wayland')}
