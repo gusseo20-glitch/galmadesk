@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+# GalmaDesk signaling server, simple install for a private network (LAN, VPN, Tailscale...).
+# Runs only the server in Docker, on plain ws:// port 42562: no domain, no TLS proxy, no TURN relay.
+# For a server on the public Internet use docker/docker-compose.yml instead (docs/SELF-HOSTING.es.md).
+#
+# Usage (on the server, Linux):   bash install-server-simple.sh <address-the-devices-will-dial>
+# Example:                        bash install-server-simple.sh 100.90.19.67
+set -euo pipefail
+
+ADDR="${1:-}"
+PORT="${GALMADESK_PORT:-42562}"
+if [ -z "$ADDR" ]; then
+  echo "Usage: bash $0 <IP or host name the devices will use to reach this server>" >&2
+  exit 1
+fi
+
+if ! command -v docker >/dev/null 2>&1; then
+  echo "Docker is not installed. Installing it with the distribution's package..."
+  if command -v apt-get >/dev/null 2>&1; then
+    sudo apt-get update && sudo apt-get install -y docker.io git
+  else
+    echo "Install Docker and git first, then run this script again." >&2
+    exit 1
+  fi
+fi
+command -v git >/dev/null 2>&1 || sudo apt-get install -y git
+
+SRC="${GALMADESK_SRC:-$HOME/galmadesk}"
+if [ -d "$SRC/.git" ]; then
+  git -C "$SRC" pull --ff-only
+else
+  git clone --depth 1 https://github.com/gusseo20-glitch/galmadesk "$SRC"
+fi
+
+DOCKER="env DOCKER_BUILDKIT=1 docker"
+docker info >/dev/null 2>&1 || DOCKER="sudo env DOCKER_BUILDKIT=1 docker"
+
+$DOCKER build -f "$SRC/docker/Dockerfile" -t galmadesk-server:local "$SRC"
+$DOCKER rm -f galmadesk-server >/dev/null 2>&1 || true
+$DOCKER run -d --name galmadesk-server --restart unless-stopped \
+  -p "$PORT:42562" \
+  -v galmadesk-registry:/data \
+  -e GALMADESK_PUBLIC_NAMES="$ADDR:$PORT" \
+  galmadesk-server:local
+
+sleep 3
+if curl -fsS "http://127.0.0.1:$PORT/health" >/dev/null 2>&1; then
+  echo
+  echo "GalmaDesk server is running."
+  echo "In every device (Ajustes > Red, or the first-run screen) use:  ws://$ADDR:$PORT/ws"
+else
+  echo "The server did not answer on port $PORT. Logs:" >&2
+  $DOCKER logs --tail 30 galmadesk-server >&2 || true
+  exit 1
+fi
