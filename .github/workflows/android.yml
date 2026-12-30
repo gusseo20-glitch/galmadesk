@@ -37,7 +37,7 @@ concurrency:
   cancel-in-progress: true
 
 permissions:
-  contents: read
+  contents: write
 
 env:
   NODE_VERSION: '24'
@@ -94,3 +94,14 @@ jobs:
           path: galmadesk-viewer-debug.apk
           if-no-files-found: error
           retention-days: 30
+
+      - name: publish to the "latest" downloads page
+        if: github.ref == 'refs/heads/main'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view latest --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1 || gh release create latest --repo "$GITHUB_REPOSITORY" --prerelease --title "GalmaDesk (ultima compilacion)" --notes "Compilacion automatica de la rama main. Sin firmar; ver README." || true
+          shopt -s nullglob
+          files=(galmadesk-viewer-debug.apk)
+          gh release upload latest "${files[@]}" --repo "$GITHUB_REPOSITORY" --clobber
