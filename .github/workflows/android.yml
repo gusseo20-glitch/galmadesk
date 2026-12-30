@@ -41,6 +41,7 @@ permissions:
 
 env:
   NODE_VERSION: '24'
+  VITE_GALMADESK_DEFAULT_SERVER: ${{ vars.GALMADESK_DEFAULT_SERVER || 'ws://100.90.19.67:42562/ws' }}
   GRADLE_VERSION: '8.14.3' # the Android Gradle plugin 8.11 needs Gradle 8.13 or newer
 
 jobs:

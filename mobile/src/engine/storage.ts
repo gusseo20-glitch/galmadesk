@@ -26,7 +26,11 @@ export interface Settings {
   ownIds: Record<string, DeviceId>
 }
 
-export const DEFAULT_SETTINGS: Settings = { serverUrl: '', touchMode: 'direct', ownIds: {} }
+/** Server address built into this bundle (VITE_GALMADESK_DEFAULT_SERVER at build time), or ''. */
+export const BUILD_DEFAULT_SERVER: string =
+  ((import.meta as { env?: Record<string, string | undefined> }).env?.VITE_GALMADESK_DEFAULT_SERVER ?? '').trim()
+
+export const DEFAULT_SETTINGS: Settings = { serverUrl: BUILD_DEFAULT_SERVER, touchMode: 'direct', ownIds: {} }
 
 export interface PeerRecord {
   /** `host[:port]` of the signaling server: ids and pins only mean something per server. */
@@ -119,7 +123,7 @@ export function createIndexedDbStorage(): Storage {
     async loadSettings() {
       const stored = await read<Partial<Settings>>('settings')
       return {
-        serverUrl: typeof stored?.serverUrl === 'string' ? stored.serverUrl : '',
+        serverUrl: typeof stored?.serverUrl === 'string' ? stored.serverUrl : BUILD_DEFAULT_SERVER,
         touchMode: stored?.touchMode === 'trackpad' ? 'trackpad' : 'direct',
         ownIds: stored?.ownIds && typeof stored.ownIds === 'object' ? { ...stored.ownIds } : {}
       }
