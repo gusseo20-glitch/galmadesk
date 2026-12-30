@@ -8,6 +8,11 @@
 set -euo pipefail
 
 ADDR="${1:-}"
+# Optional second argument: a public host name that also reaches this server, e.g. the
+# https name Tailscale Funnel gives the machine (machine.tailnet.ts.net).
+PUBLIC_HOST="${2:-}"
+# STUN lets two devices on different networks find a direct path. Empty = none.
+STUN_URLS="${GALMADESK_STUN_URLS-stun:stun.l.google.com:19302}"
 PORT="${GALMADESK_PORT:-42562}"
 if [ -z "$ADDR" ]; then
   echo "Usage: bash $0 <IP or host name the devices will use to reach this server>" >&2
@@ -35,12 +40,16 @@ fi
 DOCKER="env DOCKER_BUILDKIT=1 docker"
 docker info >/dev/null 2>&1 || DOCKER="sudo env DOCKER_BUILDKIT=1 docker"
 
+NAMES="$ADDR:$PORT"
+[ -n "$PUBLIC_HOST" ] && NAMES="$NAMES,$PUBLIC_HOST"
+
 $DOCKER build -f "$SRC/docker/Dockerfile" -t galmadesk-server:local "$SRC"
 $DOCKER rm -f galmadesk-server >/dev/null 2>&1 || true
 $DOCKER run -d --name galmadesk-server --restart unless-stopped \
   -p "$PORT:42562" \
   -v galmadesk-registry:/data \
-  -e GALMADESK_PUBLIC_NAMES="$ADDR:$PORT" \
+  -e GALMADESK_PUBLIC_NAMES="$NAMES" \
+  -e GALMADESK_STUN_URLS="$STUN_URLS" \
   galmadesk-server:local
 
 sleep 3
@@ -48,6 +57,7 @@ if curl -fsS "http://127.0.0.1:$PORT/health" >/dev/null 2>&1; then
   echo
   echo "GalmaDesk server is running."
   echo "In every device (Ajustes > Red, or the first-run screen) use:  ws://$ADDR:$PORT/ws"
+  [ -n "$PUBLIC_HOST" ] && echo "From the Internet (through the public name):                    wss://$PUBLIC_HOST/ws"
 else
   echo "The server did not answer on port $PORT. Logs:" >&2
   $DOCKER logs --tail 30 galmadesk-server >&2 || true
