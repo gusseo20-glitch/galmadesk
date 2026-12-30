@@ -16,7 +16,7 @@ concurrency:
   cancel-in-progress: true
 
 permissions:
-  contents: read
+  contents: write
 
 env:
   NODE_VERSION: '24' # Electron 45 embeds Node 24; the tooling needs Node >= 22.12
@@ -69,3 +69,11 @@ jobs:
           name: galmadesk-server
           path: dist-server/galmadesk-server.mjs
           if-no-files-found: error
+
+      - name: publish the server bundle on the "latest" downloads page
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view latest --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1 || gh release create latest --repo "$GITHUB_REPOSITORY" --prerelease --title "GalmaDesk (ultima compilacion)" --notes "Compilacion automatica de la rama main." || true
+          gh release upload latest dist-server/galmadesk-server.mjs --repo "$GITHUB_REPOSITORY" --clobber
