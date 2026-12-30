@@ -200,6 +200,8 @@ export function createSignalingServer(opts: SignalingServerOptions): SignalingSe
     res.writeHead(path === SIGNALING_PATH ? 426 : 404, { 'content-type': 'text/plain', connection: 'close' });
     res.end(path === SIGNALING_PATH ? 'Upgrade Required' : 'Not Found');
   });
+  // Plain HTTP sockets (health checks, refused upgrades) are bounded too, not only WebSockets.
+  http.maxConnections = o.maxConnections + 256;
   http.headersTimeout = 10_000;
   http.requestTimeout = 15_000;
   http.keepAliveTimeout = 5_000;
@@ -440,6 +442,16 @@ export function createSignalingServer(opts: SignalingServerOptions): SignalingSe
       counters.rateLimited++;
       return relayError(c, m.to, m.sid, 'rate-limited');
     }
+    // An answer to a relay says whether its target is online, exactly like a presence subscription:
+    // a target this device has not dealt with yet costs the same budget (and an exhausted budget
+    // answers the same for online and offline targets).
+    if (!knownIds(from).has(m.to)) {
+      if (!(presenceIdLimiter.tryRemove(from, 1) && presenceIpLimiter.tryRemove(c.ipKey, 1))) {
+        counters.rateLimited++;
+        return relayError(c, m.to, m.sid, 'rate-limited');
+      }
+      knownIds(from).add(m.to);
+    }
     const target = byId.get(m.to);
     if (!target || target.ws.readyState !== WebSocket.OPEN) {
       counters.offline++;
@@ -458,6 +470,20 @@ export function createSignalingServer(opts: SignalingServerOptions): SignalingSe
     counters.relayBytes += bytes;
     log('debug', 'relay', { from, to: m.to, type: m.msg.t, bytes });
     target.ws.send(out);
+    // The receiver has now been told about the sender: answering it is free.
+    knownIds(m.to).add(from);
+  }
+
+  /** The ids a device already learned about (presence subscriptions and relays), created on demand. */
+  function knownIds(self: string): Set<string> {
+    let seen = everSubscribed.get(self);
+    if (!seen) {
+      if (everSubscribed.size >= EVER_SUBSCRIBED_MAX_DEVICES) everSubscribed.delete(everSubscribed.keys().next().value!);
+      everSubscribed.set(self, (seen = { ids: new Set(), usedAt: performance.now() }));
+    }
+    seen.usedAt = performance.now();
+    if (seen.ids.size > EVER_SUBSCRIBED_MAX_IDS) seen.ids.delete(seen.ids.keys().next().value!);
+    return seen.ids;
   }
 
   function onIceRefresh(c: Conn): void {
