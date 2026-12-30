@@ -59,15 +59,15 @@ jobs:
             app_args: ''
             x: ''
           - name: macos-arm64
-            os: macos-latest # Apple Silicon runner; builds the arm64 package
-            dist: dist:mac -- --arch arm64
+            os: macos-latest # Apple Silicon runner; builds both packages, tests arm64
+            dist: dist:mac
             release_exe: release/mac-arm64/GalmaDesk.app/Contents/MacOS/GalmaDesk
             fuse_target: release/mac-arm64/GalmaDesk.app
             app_args: ''
             x: ''
           - name: macos-x64
-            os: macos-15-intel # Intel runner; builds the x64 package
-            dist: dist:mac -- --arch x64
+            os: macos-15-intel # Intel runner; builds both packages, tests x64
+            dist: dist:mac
             release_exe: release/mac/GalmaDesk.app/Contents/MacOS/GalmaDesk
             fuse_target: release/mac/GalmaDesk.app
             app_args: ''
