@@ -117,7 +117,11 @@ export class SecretStore {
   }
 
   /** Returns undefined when the secret does not exist. Throws when it exists but cannot be decrypted. */
-  async get(name: string): Promise<string | undefined> {
+  /**
+   * `strict`: refuse a plain-file envelope while the OS keyring works. For secrets that guard
+   * against someone who can write this directory (they could otherwise plant a key they know).
+   */
+  async get(name: string, options: { strict?: boolean } = {}): Promise<string | undefined> {
     const path = this.file(name);
     let raw: string;
     try {
@@ -136,6 +140,9 @@ export class SecretStore {
     const env = JSON.parse(raw) as Envelope;
     if (env.v !== 1) throw new Error('unsupported secret file version');
     if (env.protection === 'file-0600') {
+      if (options.strict && (await this.status()).protection === 'safeStorage') {
+        throw new Error('secret is stored unprotected although the OS keyring is available');
+      }
       const secret = Buffer.from(env.data, 'base64').toString('utf8');
       // Opportunistic upgrade when a real backend became available (e.g. user installed a keyring).
       const st = await this.status();

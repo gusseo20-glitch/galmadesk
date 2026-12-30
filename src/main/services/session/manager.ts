@@ -160,6 +160,8 @@ export interface SessionManagerHandle extends SessionManager {
 /** `reject` reasons that `connect:start` reports directly, without opening a viewer window. */
 const PREFLIGHT_REJECTS: ReadonlySet<RejectReason> = new Set<RejectReason>(['blocked', 'not-allowed', 'incoming-disabled', 'busy', 'version', 'declined-recently'])
 
+/** How many password challenges one incoming session may ask for (the viewer's dialog allows a few tries). */
+const MAX_AUTH_STARTS_PER_SESSION = 12
 const NO_PERMISSIONS: Permissions = { control: false, clipboard: false, files: false }
 
 type Timers = Map<string, unknown>
@@ -232,6 +234,8 @@ interface HostSession {
   hadDialog: boolean
   /** Server side of the password exchange in flight; one proof per challenge. */
   srp: ServerState | null
+  /** `auth-start` messages answered in this session. */
+  authStarts: number
   sessionKey: Buffer | null
   transcript: Transcript | null
   trust: PeerTrust
@@ -578,7 +582,6 @@ export function createSessionManager(ctx: SessionManagerContext, options: Sessio
     if (message.from !== request.viewerId || message.fromPub !== request.viewerPub || request.hostId !== ownId) return
     // A9: a sid is never accepted twice.
     if (sidWasSeen(message.sid, now)) return
-    rememberSid(message.sid, now)
 
     const { sid } = message
     const viewerId = request.viewerId
@@ -594,6 +597,8 @@ export function createSessionManager(ctx: SessionManagerContext, options: Sessio
     const pinned = trust === 'known'
     // 2
     if (overRateLimit(request.viewerPub, pinned, now)) return
+    // Remembered only once the request passed the rate limit: junk cannot push real sids out of the list.
+    rememberSid(message.sid, now)
     const security = ctx.config.get().security
     // 3, 4
     if (security.blocklist.includes(viewerId)) return rejectRequest(viewerId, sid, 'blocked')
@@ -641,6 +646,7 @@ export function createSessionManager(ctx: SessionManagerContext, options: Sessio
       dialog: false,
       hadDialog: false,
       srp: null,
+      authStarts: 0,
       sessionKey: null,
       transcript: null,
       trust,
@@ -806,6 +812,9 @@ export function createSessionManager(ctx: SessionManagerContext, options: Sessio
     }
     const allowed = passwordAttemptAllowed(session)
     if (!allowed.allowed) return sendAuthFailed(session, 0, allowed.retryAfterMs)
+    // Each challenge costs three large exponentiations on this thread: a session gets a few, not a stream.
+    session.authStarts += 1
+    if (session.authStarts > MAX_AUTH_STARTS_PER_SESSION) return endLocal(session, 'protocol-error')
     try {
       const challenge = serverChallenge({ v: 1, suite: SUITE_NAME, kdf: credentials.kdf, salt: credentials.salt, verifier: credentials.verifier }, { suite: SUITE_NAME, A: start.A }, transcript.hash)
       session.srp = challenge.state
@@ -822,6 +831,10 @@ export function createSessionManager(ctx: SessionManagerContext, options: Sessio
     const state = session.srp
     if (session.phase !== 'awaiting-decision' || !state) return endLocal(session, 'protocol-error')
     session.srp = null
+    // Checked again here: several pending handshakes may each hold a challenge issued before the
+    // throttle filled up.
+    const stillAllowed = passwordAttemptAllowed(session)
+    if (!stillAllowed.allowed) return sendAuthFailed(session, 0, stillAllowed.retryAfterMs)
     const key = session.viewerPubB64
     const verified = serverVerify(state, { M1: proof.M1 })
     if (!verified.ok) {

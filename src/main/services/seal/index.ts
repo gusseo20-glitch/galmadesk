@@ -70,7 +70,7 @@ export async function loadSealer(options: SealerOptions): Promise<Sealer> {
   const store = new SecretStore({ dir: options.userDataDir, safeStorage: options.safeStorage, log: (message) => log.info(message) })
   if (store.has(SEAL_KEY_NAME)) {
     try {
-      const text = await store.get(SEAL_KEY_NAME)
+      const text = await store.get(SEAL_KEY_NAME, { strict: true })
       if (text !== undefined) return createSealer(fromB64u(text, KEY_BYTES), false)
     } catch (error) {
       log.warn('seal: the key exists but cannot be read; a new one is created', { error: error instanceof Error ? error.message : String(error) })
