@@ -430,6 +430,12 @@ export function createTransferEngine(options: TransferEngineOptions): TransferEn
       transfer.timer = null
       transfer.reqId = null
       transfer.id = message.id
+      // The host answers with the file this viewer asked for: it may not swap the type under the same request.
+      if (fileExtension(message.name) !== fileExtension(transfer.name)) {
+        reject('unexpected')
+        finish(transfer, 'failed', 'unexpected', false)
+        return
+      }
       transfer.name = message.name
       transfer.size = message.size
     }
@@ -639,4 +645,10 @@ export function createTransferEngine(options: TransferEngineOptions): TransferEn
 
     views: () => list.map(view)
   }
+}
+
+/** Lower-case extension of a file name, without the dot; '' when it has none. */
+function fileExtension(name: string): string {
+  const dot = name.lastIndexOf('.')
+  return dot <= 0 ? '' : name.slice(dot + 1).toLowerCase()
 }

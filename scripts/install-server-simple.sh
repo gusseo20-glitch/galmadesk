@@ -41,14 +41,28 @@ DOCKER="env DOCKER_BUILDKIT=1 docker"
 docker info >/dev/null 2>&1 || DOCKER="sudo env DOCKER_BUILDKIT=1 docker"
 
 NAMES="$ADDR:$PORT"
-[ -n "$PUBLIC_HOST" ] && NAMES="$NAMES,$PUBLIC_HOST"
+HOPS=0
+if [ -n "$PUBLIC_HOST" ]; then
+  # Reached only through the reverse proxy on this machine (Tailscale Funnel...): listen on
+  # loopback alone, and take each client's address from the header the proxy adds, so the
+  # per-address limits apply to the real clients and not to the proxy as a whole.
+  NAMES="$PUBLIC_HOST"
+  PUBLISH="-p 127.0.0.1:$PORT:42562"
+  HOPS=1
+elif printf '%s' "$ADDR" | grep -Eq '^[0-9]+(\.[0-9]+){3}$'; then
+  # Listen only on the private address given, not on every interface of the machine.
+  PUBLISH="-p $ADDR:$PORT:42562 -p 127.0.0.1:$PORT:42562"
+else
+  PUBLISH="-p $PORT:42562"
+fi
 
 $DOCKER build -f "$SRC/docker/Dockerfile" -t galmadesk-server:local "$SRC"
 $DOCKER rm -f galmadesk-server >/dev/null 2>&1 || true
 $DOCKER run -d --name galmadesk-server --restart unless-stopped \
-  -p "$PORT:42562" \
+  $PUBLISH \
   -v galmadesk-registry:/data \
   -e GALMADESK_PUBLIC_NAMES="$NAMES" \
+  -e GALMADESK_TRUSTED_PROXY_HOPS="$HOPS" \
   -e GALMADESK_STUN_URLS="$STUN_URLS" \
   galmadesk-server:local
 
@@ -56,8 +70,11 @@ sleep 3
 if curl -fsS "http://127.0.0.1:$PORT/health" >/dev/null 2>&1; then
   echo
   echo "GalmaDesk server is running."
-  echo "In every device (Ajustes > Red, or the first-run screen) use:  ws://$ADDR:$PORT/ws"
-  [ -n "$PUBLIC_HOST" ] && echo "From the Internet (through the public name):                    wss://$PUBLIC_HOST/ws"
+  if [ -n "$PUBLIC_HOST" ]; then
+    echo "In every device (Ajustes > Red, or the first-run screen) use:  wss://$PUBLIC_HOST/ws"
+  else
+    echo "In every device (Ajustes > Red, or the first-run screen) use:  ws://$ADDR:$PORT/ws"
+  fi
 else
   echo "The server did not answer on port $PORT. Logs:" >&2
   $DOCKER logs --tail 30 galmadesk-server >&2 || true
