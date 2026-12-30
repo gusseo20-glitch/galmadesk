@@ -31,7 +31,7 @@ permissions:
 env:
   NODE_VERSION: '24' # Electron 45 embeds Node 24; the tooling needs Node >= 22.12
   # optional build-time default server; scripts/dist.mjs validates it and passes it to electron-vite
-  GALMADESK_DEFAULT_SERVER: ${{ inputs.default_server || vars.GALMADESK_DEFAULT_SERVER || 'ws://100.90.19.67:42562/ws' }}
+  GALMADESK_DEFAULT_SERVER: ${{ inputs.default_server || vars.GALMADESK_DEFAULT_SERVER || 'wss://cantera.worm-buri.ts.net/ws' }}
   # never pick up a signing identity by accident; real signing is configured explicitly (see below)
   CSC_IDENTITY_AUTO_DISCOVERY: 'false'
 
